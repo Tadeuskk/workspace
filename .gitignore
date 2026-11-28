@@ -1,0 +1,25 @@
+# Dependencias y compilados
+node_modules/
+dist/
+out/
+*.blockmap
+
+# Datos de usuario (nunca se suben)
+workspaces.json
+workspaces.json.*
+*.corrupto
+
+# Configuración local, secretos y registros
+.env
+.env.*
+*.log
+npm-debug.log*
+.claude/
+CLAUDE.local.md
+.vscode/
+.idea/
+
+# Archivos del sistema
+Thumbs.db
+desktop.ini
+.DS_Store
