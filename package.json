@@ -1,7 +1,7 @@
 {
   "name": "workspace-launcher",
   "productName": "Workspace Launcher",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Activa espacios de trabajo con un clic: abre apps, carpetas y enlaces y acomoda las ventanas.",
   "main": "main.js",
   "author": "Tadeo Roldán",
@@ -50,7 +50,7 @@
         }
       ],
       "icon": "build/icon.png",
-      "signAndEditExecutable": false
+      "signExecutable": false
     },
     "nsis": {
       "oneClick": true,
