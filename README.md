@@ -13,7 +13,7 @@ La app vive en la bandeja del sistema y puede iniciarse con Windows.
 
 ## Instalar
 
-1. Descarga `Workspace Launcher Setup x.y.z.exe` desde la sección **Releases** del repositorio, o compílalo tú (ver abajo).
+1. Descarga `Workspace Launcher Setup` desde la sección **Releases** del repositorio, o compílalo tú (ver abajo).
 2. Ábrelo. Se instala solo para tu usuario (no pide permisos de administrador), crea accesos directos en el Escritorio y el menú Inicio y queda en **Configuración > Aplicaciones instaladas**.
 
 Como el instalador no está firmado digitalmente, Windows SmartScreen puede mostrar un aviso: elige **Más información > Ejecutar de todas formas**.
