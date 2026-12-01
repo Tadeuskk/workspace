@@ -2,111 +2,276 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:WorkspaceLauncher"
-        Title="Workspace Launcher" Width="1100" Height="760" MinWidth="880" MinHeight="600"
+        Title="Workspace" Width="1100" Height="760" MinWidth="880" MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
         UseLayoutRounding="True">
+  <!-- Barra de título propia: permite poner el botón de modo claro/oscuro junto a minimizar -->
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+  <DockPanel x:Name="RootPanel">
+
+    <!-- ===================== Barra de título ===================== -->
+    <Grid DockPanel.Dock="Top" Height="40" Background="{DynamicResource BgBrush}">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+        <Image Source="/Assets/icon.ico" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <TextBlock Text="Workspace" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="ThemeButton" Style="{StaticResource CaptionButton}" FontSize="13" Click="ToggleTheme_Click"/>
+        <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="Minimize_Click" ToolTip="{local:T 'Minimizar'}"/>
+        <Button x:Name="MaxButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="Maximize_Click"/>
+        <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="Close_Click" ToolTip="{local:T 'Cerrar'}"/>
+      </StackPanel>
+    </Grid>
+
   <Grid>
 
     <!-- ===================== Pantalla principal: tarjetas ===================== -->
-    <ScrollViewer x:Name="GridScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                  Visibility="{Binding IsGrid, Converter={StaticResource BoolVis}}">
-      <StackPanel Margin="28,20,28,28">
-        <DockPanel Margin="0,0,0,22">
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <CheckBox Content="Iniciar con Windows" IsChecked="{Binding Autostart}" Foreground="{StaticResource MutedBrush}"
-                      VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <Button Content="Archivo de datos" Click="DataFolder_Click" Margin="0,0,8,0"
-                    ToolTip="Mostrar el archivo donde se guardan tus espacios"/>
-            <Button Content="Nuevo espacio" Style="{StaticResource PrimaryButton}" Click="NewProfile_Click"/>
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Text="Espacios de trabajo" FontSize="24" FontWeight="SemiBold"/>
-            <TextBlock Text="Un clic o un atajo abre tus apps y acomoda cada ventana." Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
-          </StackPanel>
+    <Grid Visibility="{Binding IsGrid, Converter={StaticResource BoolVis}}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <ScrollViewer x:Name="GridScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="36,12,36,12">
+          <DockPanel Margin="0,0,0,24">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Style="{StaticResource IconButton}" Click="OpenSettings_Click" ToolTip="{local:T 'Configuración'}"
+                      AutomationProperties.Name="{local:T 'Configuración'}" Content="&#xE713;" FontSize="16"
+                      Width="36" Height="36" Margin="0,0,8,0"/>
+              <Button Style="{StaticResource PrimaryButton}" Click="NewProfile_Click" Padding="14,6"
+                      AutomationProperties.Name="{local:T 'Nuevo espacio'}">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="12" Margin="0,0,8,0"/>
+                  <TextBlock Text="{local:T 'Nuevo espacio'}"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Style="{StaticResource PageTitle}" Text="{local:T 'Espacios de trabajo'}"/>
+              <TextBlock Text="{local:T 'Un clic o un atajo abre tus apps y acomoda cada ventana.'}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
+            </StackPanel>
+          </DockPanel>
+
+          <ItemsControl ItemsSource="{Binding GridItems}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel/>
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.Resources>
+
+              <DataTemplate DataType="{x:Type local:Profile}">
+                <Button Style="{StaticResource CardButton}" Width="312" MinHeight="262" Margin="0,0,14,14"
+                        Click="Card_Click" ToolTip="{local:T 'Activar este espacio'}">
+                  <StackPanel>
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE70F;" ToolTip="{local:T 'Editar'}"
+                              AutomationProperties.Name="{local:T 'Editar'}" Click="EditCard_Click" VerticalAlignment="Top"/>
+                      <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="8"
+                              Background="{Binding AccentSoft}">
+                        <local:EmojiIcon Text="{Binding Icon}" IconSize="22" Foreground="{DynamicResource TextBrush}"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Margin="12,0,8,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,1,0,0"/>
+                      </StackPanel>
+                    </DockPanel>
+                    <local:MonitorPreview Margin="0,14" Profile="{Binding}" Revision="{Binding Revision}"/>
+                    <DockPanel>
+                      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{local:T 'Activar'}" Foreground="{Binding AccentText}" FontWeight="SemiBold" FontSize="13"/>
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE768;" FontSize="11" Foreground="{Binding AccentText}" Margin="6,1,0,0"/>
+                      </StackPanel>
+                      <Border HorizontalAlignment="Left" Padding="8,2" CornerRadius="4" BorderThickness="1"
+                              BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource InputBrush}">
+                        <TextBlock Text="{Binding ShortcutDisplay}" FontSize="12" FontFamily="{StaticResource MonoFont}"/>
+                      </Border>
+                    </DockPanel>
+                    <TextBlock Text="{Binding ShortcutError}" Foreground="{DynamicResource ErrBrush}" FontSize="12.5"
+                               TextWrapping="Wrap" Margin="0,8,0,0"
+                               Visibility="{Binding HasShortcutError, Converter={StaticResource BoolVis}}"/>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+
+              <DataTemplate DataType="{x:Type local:NewCard}">
+                <Button Style="{StaticResource NewCardButton}" Width="312" MinHeight="262" Margin="0,0,14,14" Click="NewProfile_Click">
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="22" HorizontalAlignment="Center"
+                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    <TextBlock Text="{local:T 'Crear espacio desde cero'}" Margin="0,10,0,0"
+                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+
+            </ItemsControl.Resources>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Versión: siempre centrada abajo, se mueve con la ventana al cambiar su tamaño -->
+      <TextBlock Grid.Row="1" Text="{Binding VersionText}" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                 HorizontalAlignment="Center" Margin="0,4,0,12"/>
+    </Grid>
+
+    <!-- ===================== Configuración (filas como en Configuración de Windows) ===================== -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  Visibility="{Binding IsSettings, Converter={StaticResource BoolVis}}">
+      <StackPanel Margin="36,12,36,36" MaxWidth="900">
+        <DockPanel Margin="0,0,0,4">
+          <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Click="CloseSettings_Click"
+                  ToolTip="{local:T 'Volver'}" AutomationProperties.Name="{local:T '← Volver'}" Margin="0,0,12,0"/>
+          <TextBlock Style="{StaticResource PageTitle}" VerticalAlignment="Center" Text="{local:T 'Configuración'}"/>
         </DockPanel>
 
-        <ItemsControl ItemsSource="{Binding GridItems}" Focusable="False">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel/>
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.Resources>
+        <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'Apariencia e idioma'}"/>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <ComboBox DockPanel.Dock="Right" Width="210" VerticalAlignment="Center" ItemsSource="{Binding ThemeOptions}"
+                      ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Key" SelectedValue="{Binding ThemeChoice}"/>
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE790;" FontSize="18" Margin="0,0,16,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{local:T 'Tema'}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="{local:T 'También puedes cambiarlo con el botón de arriba, junto a minimizar.'}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <ComboBox DockPanel.Dock="Right" Width="210" VerticalAlignment="Center" ItemsSource="{Binding LanguageOptions}"
+                      ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Key" SelectedValue="{Binding LanguageChoice}"/>
+            <TextBlock Style="{StaticResource Icon}" Text="&#xF2B7;" FontSize="18" Margin="0,0,16,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{local:T 'Idioma'}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="{local:T 'Idioma de los textos de Workspace.'}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-            <DataTemplate DataType="{x:Type local:Profile}">
-              <Button Style="{StaticResource CardButton}" Width="310" MinHeight="268" Margin="0,0,16,16"
-                      Click="Card_Click" ToolTip="Activar este espacio">
-                <StackPanel>
-                  <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="✎" ToolTip="Editar"
-                            Click="EditCard_Click" VerticalAlignment="Top"/>
-                    <Border DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="12"
-                            Background="{Binding AccentSoft}" BorderBrush="{Binding AccentBrush}" BorderThickness="1">
-                      <TextBlock Text="{Binding Icon}" FontFamily="{StaticResource EmojiFont}" FontSize="22"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    <StackPanel Margin="12,0,8,0" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                      <TextBlock Text="{Binding Summary}" Foreground="{StaticResource MutedBrush}" FontSize="13"/>
-                    </StackPanel>
-                  </DockPanel>
-                  <local:MonitorPreview Margin="0,14" Profile="{Binding}" Revision="{Binding Revision}"/>
-                  <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="Activar" Foreground="{Binding AccentBrush}" FontWeight="SemiBold"
-                               FontSize="13" VerticalAlignment="Center"/>
-                    <Border HorizontalAlignment="Left" Padding="7,1" CornerRadius="5" BorderThickness="1"
-                            BorderBrush="{StaticResource LineBrush}" Background="{StaticResource BgBrush}">
-                      <TextBlock Text="{Binding ShortcutDisplay}" FontSize="12"/>
-                    </Border>
-                  </DockPanel>
-                  <TextBlock Text="{Binding ShortcutError}" Foreground="{StaticResource ErrBrush}" FontSize="12.5"
-                             TextWrapping="Wrap" Margin="0,8,0,0"
-                             Visibility="{Binding HasShortcutError, Converter={StaticResource BoolVis}}"/>
-                </StackPanel>
-              </Button>
-            </DataTemplate>
+        <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'General'}"/>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding Autostart}" VerticalAlignment="Center"
+                      AutomationProperties.Name="{local:T 'Iniciar con Windows'}"/>
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE770;" FontSize="18" Margin="0,0,16,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{local:T 'Iniciar con Windows'}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="{local:T 'Workspace se abre escondido en la bandeja al prender la PC, listo para los atajos.'}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding CloseToTray}" VerticalAlignment="Center"
+                      AutomationProperties.Name="{local:T 'Al cerrar la ventana, seguir en la bandeja'}"/>
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE8A7;" FontSize="18" Margin="0,0,16,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{local:T 'Al cerrar la ventana, seguir en la bandeja'}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="{local:T 'Así los atajos siguen funcionando. Si lo desactivas, cerrar la ventana cierra el programa.'}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding Notifications}" VerticalAlignment="Center"
+                      AutomationProperties.Name="{local:T 'Avisar cuando un espacio termina de abrirse'}"/>
+            <TextBlock Style="{StaticResource Icon}" Text="&#xEA8F;" FontSize="18" Margin="0,0,16,0"/>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="{local:T 'Avisar cuando un espacio termina de abrirse'}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="{local:T 'Muestra una notificación cuando activas un espacio con la ventana cerrada (por ejemplo, con un atajo).'}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-            <DataTemplate DataType="{x:Type local:NewCard}">
-              <Button Style="{StaticResource NewCardButton}" Width="310" MinHeight="268" Margin="0,0,16,16" Click="NewProfile_Click">
-                <StackPanel>
-                  <TextBlock Text="+" FontSize="30" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
-                  <TextBlock Text="Crear espacio desde cero" Foreground="{StaticResource MutedBrush}"/>
-                </StackPanel>
-              </Button>
-            </DataTemplate>
+        <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'Copia de seguridad'}"/>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Content="{local:T 'Exportar espacios…'}" Click="Export_Click" Margin="0,0,8,0"/>
+              <Button Content="{local:T 'Importar espacios…'}" Click="Import_Click"/>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE8C8;" FontSize="18" Margin="0,0,16,0"/>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock Text="{local:T 'Tus espacios en un archivo'}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="{local:T 'Para pasarlos a otra PC o tener un respaldo. Al importar, se agregan a los que ya tienes.'}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-          </ItemsControl.Resources>
-        </ItemsControl>
+        <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'Programa'}"/>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="{local:T 'Salir de Workspace'}" Style="{StaticResource DangerButton}"
+                    Click="Quit_Click" VerticalAlignment="Center"/>
+            <TextBlock Style="{StaticResource Icon}" Text="&#xE7E8;" FontSize="18" Margin="0,0,16,0" Foreground="{DynamicResource ErrBrush}"/>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock Text="{local:T 'Cerrar Workspace del todo'}"/>
+              <TextBlock Style="{StaticResource Hint}" Text="{local:T 'También desde la bandeja. Los atajos dejan de funcionar hasta que lo vuelvas a abrir.'}"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
 
-        <TextBlock Text="{Binding VersionText}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,8,0,0"/>
+        <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'Créditos'}"/>
+        <Border Style="{StaticResource SettingRow}">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Click="Link_Click" VerticalAlignment="Top"
+                    Tag="https://github.com/Tadeuskk/workspace-launcher">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{local:T 'Ver el código en GitHub'}"/>
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE8A7;" FontSize="11" Margin="8,1,0,0"/>
+              </StackPanel>
+            </Button>
+            <Image DockPanel.Dock="Left" Source="/Assets/icon.ico" Width="32" Height="32" VerticalAlignment="Top"
+                   Margin="0,2,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <StackPanel Margin="0,0,16,0">
+              <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold" Text="{Binding VersionText}"/>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,10"
+                         Text="{local:T 'Activa tus espacios de trabajo con un clic: abre apps, carpetas y enlaces y acomoda cada ventana.'}"/>
+              <TextBlock Margin="0,0,0,3"><Run Foreground="{DynamicResource MutedBrush}" Text="{local:T 'Creado por '}"/><Run Text="Tadeuskk"/></TextBlock>
+              <TextBlock Margin="0,0,0,3"><Run Foreground="{DynamicResource MutedBrush}" Text="{local:T 'Programado con ayuda de '}"/><Run Text="Claude (Anthropic)"/></TextBlock>
+              <TextBlock Margin="0,0,0,3"><Run Foreground="{DynamicResource MutedBrush}" Text="{local:T 'Hecho con '}"/><Run Text="{local:T 'C#, WPF y .NET Framework 4.8'}"/></TextBlock>
+              <TextBlock><Run Foreground="{DynamicResource MutedBrush}" Text="{local:T 'Licencia '}"/><Run Text="{local:T 'MIT (código abierto)'}"/></TextBlock>
+            </StackPanel>
+          </DockPanel>
+        </Border>
       </StackPanel>
     </ScrollViewer>
 
     <!-- ===================== Editor de un espacio ===================== -->
     <ScrollViewer x:Name="EditorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                   Visibility="{Binding IsEditing, Converter={StaticResource BoolVis}}">
-      <StackPanel Margin="28,20,28,28" DataContext="{Binding Editing}">
+      <StackPanel Margin="36,12,36,36" DataContext="{Binding Editing}">
 
-        <DockPanel Margin="0,0,0,18">
-          <Button DockPanel.Dock="Left" Content="← Volver" Click="Back_Click"/>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-            <Button Content="Eliminar" Style="{StaticResource DangerButton}" Click="Delete_Click" Margin="0,0,8,0"/>
-            <Button Content="Activar ahora" Style="{StaticResource PrimaryButton}" Background="{Binding AccentBrush}"
-                    Click="ActivateEditing_Click"/>
+        <DockPanel Margin="0,0,0,20">
+          <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Click="Back_Click"
+                  ToolTip="{local:T 'Volver'}" AutomationProperties.Name="{local:T '← Volver'}" Margin="0,0,12,0"/>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Style="{StaticResource DangerButton}" Click="Delete_Click" Margin="0,0,8,0"
+                    AutomationProperties.Name="{local:T 'Eliminar'}"
+                    Visibility="{Binding DataContext.IsExistingProfile, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVis}}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="13" Margin="0,0,8,0"/>
+                <TextBlock Text="{local:T 'Eliminar'}"/>
+              </StackPanel>
+            </Button>
+            <Button Content="{Binding DataContext.SaveButtonText, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Style="{StaticResource PrimaryButton}" Click="SaveEditing_Click" MinWidth="130"
+                    IsEnabled="{Binding DataContext.HasChanges, RelativeSource={RelativeSource AncestorType=Window}}"/>
           </StackPanel>
-          <TextBlock Margin="14,0" VerticalAlignment="Center" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
-            <Run Text="{Binding Icon, Mode=OneWay}" FontFamily="{StaticResource EmojiFont}"/>
-            <Run Text="{Binding Name, Mode=OneWay}"/>
-          </TextBlock>
+          <TextBlock Style="{StaticResource PageTitle}" VerticalAlignment="Center" Text="{Binding Name}"/>
         </DockPanel>
 
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="22"/>
-            <ColumnDefinition Width="320"/>
+            <ColumnDefinition Width="20"/>
+            <ColumnDefinition Width="300"/>
           </Grid.ColumnDefinitions>
 
           <StackPanel Grid.Column="0">
@@ -114,26 +279,26 @@
             <!-- General -->
             <Border Style="{StaticResource Panel}">
               <StackPanel>
-                <TextBlock Style="{StaticResource H3}" Text="General"/>
+                <TextBlock Style="{StaticResource H3}" Text="{local:T 'General'}"/>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="3*"/>
-                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="14"/>
                     <ColumnDefinition Width="2*"/>
                   </Grid.ColumnDefinitions>
-                  <StackPanel>
-                    <TextBlock Text="Nombre" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="2">
-                    <TextBlock Text="Atajo de teclado global (opcional)" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Text="{Binding Shortcut, Mode=OneWay}" IsReadOnly="True" Cursor="Hand"
-                             PreviewKeyDown="Shortcut_PreviewKeyDown" IsUndoEnabled="False"/>
-                  </StackPanel>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <TextBlock Text="{local:T 'Nombre'}" Style="{StaticResource FieldLabel}" VerticalAlignment="Bottom"/>
+                  <TextBox Grid.Row="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+                  <TextBlock Grid.Column="2" Text="{local:T 'Atajo de teclado global (opcional)'}" Style="{StaticResource FieldLabel}" VerticalAlignment="Bottom"/>
+                  <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Shortcut, Mode=OneWay}" IsReadOnly="True" Cursor="Hand"
+                           FontFamily="{StaticResource MonoFont}" PreviewKeyDown="Shortcut_PreviewKeyDown" IsUndoEnabled="False"/>
                 </Grid>
                 <TextBlock Text="{Binding ShortcutHint}" Foreground="{Binding ShortcutHintBrush}" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
 
-                <TextBlock Text="Icono" Style="{StaticResource FieldLabel}" Margin="0,14,0,6"/>
+                <TextBlock Text="{local:T 'Icono'}" Style="{StaticResource FieldLabel}" Margin="0,18,0,8"/>
                 <ItemsControl ItemsSource="{x:Static local:Catalog.Emojis}" Focusable="False">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -142,11 +307,10 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                      <Button Content="{Binding}" Click="Emoji_Click" Width="36" Height="36" Padding="0" Margin="0,0,6,6"
-                              FontFamily="{StaticResource EmojiFont}" FontSize="17">
+                      <Button Click="Emoji_Click" Width="38" Height="38" Padding="0" Margin="0,0,6,6">
                         <Button.Style>
                           <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                            <Setter Property="Background" Value="{StaticResource BgBrush}"/>
+                            <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
                             <Style.Triggers>
                               <DataTrigger Value="True">
                                 <DataTrigger.Binding>
@@ -155,66 +319,98 @@
                                     <Binding Path="DataContext.Editing.Icon" RelativeSource="{RelativeSource AncestorType=Window}"/>
                                   </MultiBinding>
                                 </DataTrigger.Binding>
-                                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
                               </DataTrigger>
                             </Style.Triggers>
                           </Style>
                         </Button.Style>
+                        <local:EmojiIcon Text="{Binding}" IconSize="17"
+                                         Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                       </Button>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Text="Color" Style="{StaticResource FieldLabel}" Margin="0,8,0,6"/>
-                <ItemsControl ItemsSource="{x:Static local:Catalog.Colors}" Focusable="False">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <WrapPanel/>
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Button Click="Color_Click" Width="28" Height="28" Margin="0,0,8,6" Cursor="Hand" ToolTip="{Binding}">
-                        <Button.Template>
-                          <ControlTemplate TargetType="Button">
-                            <Grid Background="Transparent">
-                              <Ellipse x:Name="Ring" Stroke="White" StrokeThickness="2" Visibility="Collapsed"/>
-                              <Ellipse Margin="4" Fill="{Binding}"/>
-                            </Grid>
-                            <ControlTemplate.Triggers>
-                              <DataTrigger Value="True">
-                                <DataTrigger.Binding>
-                                  <MultiBinding Converter="{StaticResource Eq}">
-                                    <Binding/>
-                                    <Binding Path="DataContext.Editing.Color" RelativeSource="{RelativeSource AncestorType=Window}"/>
-                                  </MultiBinding>
-                                </DataTrigger.Binding>
-                                <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
-                              </DataTrigger>
-                            </ControlTemplate.Triggers>
-                          </ControlTemplate>
-                        </Button.Template>
-                      </Button>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                <TextBlock Text="{local:T 'Color'}" Style="{StaticResource FieldLabel}" Margin="0,12,0,8"/>
+                <WrapPanel>
+                  <ItemsControl ItemsSource="{x:Static local:Catalog.Colors}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel/>
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Click="Color_Click" Width="30" Height="30" Margin="0,0,8,6" Cursor="Hand" ToolTip="{Binding}">
+                          <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                              <Grid Background="Transparent">
+                                <Ellipse x:Name="Ring" Stroke="{DynamicResource TextBrush}" StrokeThickness="2" Visibility="Collapsed"/>
+                                <Ellipse Margin="4" Fill="{Binding}"/>
+                              </Grid>
+                              <ControlTemplate.Triggers>
+                                <DataTrigger Value="True">
+                                  <DataTrigger.Binding>
+                                    <MultiBinding Converter="{StaticResource Eq}">
+                                      <Binding/>
+                                      <Binding Path="DataContext.Editing.Color" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                    </MultiBinding>
+                                  </DataTrigger.Binding>
+                                  <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                              </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                          </Button.Template>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <!-- Otro color: muestra "+" o, si ya se eligió un color propio, ese color marcado -->
+                  <Button x:Name="CustomColorButton" Click="CustomColor_Click" Width="30" Height="30" Margin="0,0,8,6" Cursor="Hand"
+                          ToolTip="{local:T 'Elegir otro color'}" AutomationProperties.Name="{local:T 'Otro color'}">
+                    <Button.Template>
+                      <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                          <Ellipse x:Name="Ring" Stroke="{DynamicResource TextBrush}" StrokeThickness="2" Visibility="Collapsed"/>
+                          <Ellipse x:Name="Dashed" Margin="4" Stroke="{DynamicResource LineHoverBrush}" StrokeThickness="1.5"
+                                   StrokeDashArray="2 1.5"/>
+                          <TextBlock x:Name="Plus" Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="10"
+                                     Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          <Ellipse x:Name="Fill" Margin="4" Fill="{Binding AccentBrush}" Visibility="Collapsed"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                          <DataTrigger Binding="{Binding IsCustomColor}" Value="True">
+                            <Setter TargetName="Ring" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Fill" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Dashed" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Plus" Property="Visibility" Value="Collapsed"/>
+                          </DataTrigger>
+                          <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Dashed" Property="Stroke" Value="{DynamicResource TextBrush}"/>
+                            <Setter TargetName="Plus" Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                          </Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Button.Template>
+                  </Button>
+                </WrapPanel>
 
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,12,0,0">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="3*"/>
-                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="14"/>
                     <ColumnDefinition Width="2*"/>
                   </Grid.ColumnDefinitions>
-                  <StackPanel>
-                    <TextBlock Text="Pantalla de destino" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox ItemsSource="{Binding DataContext.MonitorOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                              SelectedValuePath="Id" SelectedValue="{Binding Monitor}"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="2">
-                    <TextBlock Text="Espera máxima por ventana (segundos)" Style="{StaticResource FieldLabel}"/>
-                    <TextBox Text="{Binding Timeout, UpdateSourceTrigger=LostFocus}"/>
-                  </StackPanel>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                  </Grid.RowDefinitions>
+                  <TextBlock Text="{local:T 'Pantalla de destino'}" Style="{StaticResource FieldLabel}" VerticalAlignment="Bottom"/>
+                  <ComboBox Grid.Row="1" ItemsSource="{Binding DataContext.MonitorOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                            ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Id" SelectedValue="{Binding Monitor}"/>
+                  <TextBlock Grid.Column="2" Text="{local:T 'Espera máxima por ventana (segundos)'}" Style="{StaticResource FieldLabel}" VerticalAlignment="Bottom"/>
+                  <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Timeout, UpdateSourceTrigger=LostFocus}"/>
                 </Grid>
               </StackPanel>
             </Border>
@@ -222,15 +418,22 @@
             <!-- Elementos -->
             <Border Style="{StaticResource Panel}">
               <StackPanel>
-                <DockPanel Margin="0,0,0,12">
-                  <Button DockPanel.Dock="Right" Content="Agregar elemento" Style="{StaticResource PrimaryButton}"
-                          Background="{Binding AccentBrush}" Click="AddItem_Click"/>
-                  <TextBlock Style="{StaticResource H3}" Text="Apps, carpetas y enlaces" Margin="0" VerticalAlignment="Center"/>
+                <DockPanel Margin="0,0,0,14">
+                  <Button DockPanel.Dock="Right" Click="AddItem_Click" AutomationProperties.Name="{local:T 'Agregar elemento'}">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="12" Margin="0,0,8,0"/>
+                      <TextBlock Text="{local:T 'Agregar elemento'}"/>
+                    </StackPanel>
+                  </Button>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource H3}" Text="{local:T 'Apps, carpetas y enlaces'}" Margin="0"/>
+                    <TextBlock Style="{StaticResource Hint}" Text="{local:T 'Todo se abre a la vez y cada ventana va a su lugar.'}" Margin="0,2,0,0"/>
+                  </StackPanel>
                 </DockPanel>
 
-                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="16"
+                <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="18"
                         Visibility="{Binding HasNoItems, Converter={StaticResource BoolVis}}">
-                  <TextBlock Text="Este espacio no abre nada todavía. Agrega el primer elemento." Style="{StaticResource Hint}"
+                  <TextBlock Text="{local:T 'Este espacio no abre nada todavía. Agrega el primer elemento.'}" Style="{StaticResource Hint}"
                              HorizontalAlignment="Center"/>
                 </Border>
 
@@ -240,53 +443,78 @@
                       <Border x:Name="Card" Style="{StaticResource ItemBox}">
                         <StackPanel>
 
+                          <!-- Encabezado: incluir, número, nombre y acciones -->
                           <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
-                              <Button Style="{StaticResource IconButton}" Content="↑" ToolTip="Subir" Click="Up_Click" Margin="0,0,4,0"/>
-                              <Button Style="{StaticResource IconButton}" Content="↓" ToolTip="Bajar" Click="Down_Click" Margin="0,0,4,0"/>
-                              <Button Style="{StaticResource IconButton}" Content="✕" ToolTip="Quitar" Click="Remove_Click"
-                                      Foreground="{StaticResource ErrBrush}"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                              <Button Style="{StaticResource IconButton}" Content="&#xE74A;" ToolTip="{local:T 'Subir'}" Click="Up_Click"/>
+                              <Button Style="{StaticResource IconButton}" Content="&#xE74B;" ToolTip="{local:T 'Bajar'}" Click="Down_Click"/>
+                              <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="{local:T 'Quitar'}" Click="Remove_Click"
+                                      Foreground="{DynamicResource ErrBrush}"/>
                             </StackPanel>
-                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" ToolTip="Incluir al activar" VerticalAlignment="Center"/>
-                            <Border DockPanel.Dock="Left" Width="22" Height="22" CornerRadius="6" Background="{Binding TileBrush}"
-                                    Margin="8,0,8,0" VerticalAlignment="Center">
-                              <TextBlock Text="{Binding Num}" Foreground="#0E0E12" FontWeight="Bold" FontSize="12"
+                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Enabled}" ToolTip="{local:T 'Incluir al activar'}" VerticalAlignment="Center"/>
+                            <Border DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="5" Background="{Binding TileBrush}"
+                                    Margin="12,0,10,0" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Num}" Foreground="#111111" FontWeight="Bold" FontSize="12"
                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <ComboBox DockPanel.Dock="Left" Width="250" Margin="0,0,8,0" ItemsSource="{x:Static local:Catalog.Types}"
-                                      SelectedValuePath="Key" SelectedValue="{Binding Type}"/>
-                            <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" ToolTip="Nombre que se muestra (opcional)"/>
+                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
                           </DockPanel>
 
-                          <DockPanel Margin="0,8,0,0">
-                            <Button DockPanel.Dock="Right" Content="Ejemplos ▾" Click="Examples_Click" Margin="8,0,0,0"/>
-                            <Button DockPanel.Dock="Right" Content="Examinar…" Click="Browse_Click" Margin="8,0,0,0"
+                          <!-- Tipo y nombre (se reparten el espacio: con la ventana angosta ninguno desaparece) -->
+                          <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="2*" MinWidth="130" MaxWidth="260"/>
+                              <ColumnDefinition Width="12"/>
+                              <ColumnDefinition Width="3*" MinWidth="80"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                              <RowDefinition Height="Auto"/>
+                              <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="{local:T 'Tipo'}" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox Grid.Row="1" ItemsSource="{x:Static local:Catalog.Types}"
+                                      ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Key" SelectedValue="{Binding Type}"/>
+                            <TextBlock Grid.Column="2" Text="{local:T 'Nombre que se muestra (opcional)'}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Grid.Row="1" Grid.Column="2" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}"/>
+                          </Grid>
+
+                          <TextBlock Text="{local:T 'Ruta o dirección'}" Style="{StaticResource FieldLabel}" Margin="0,12,0,6"/>
+                          <DockPanel>
+                            <Button DockPanel.Dock="Right" Click="Examples_Click" Margin="8,0,0,0">
+                              <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{local:T 'Ejemplos'}"/>
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="9" Margin="8,1,0,0"/>
+                              </StackPanel>
+                            </Button>
+                            <Button DockPanel.Dock="Right" Content="{local:T 'Examinar…'}" Click="Browse_Click" Margin="8,0,0,0"
                                     Visibility="{Binding CanBrowse, Converter={StaticResource BoolVis}}"/>
                             <TextBox Text="{Binding Path, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding PathHint}"
                                      FontFamily="{StaticResource MonoFont}" FontSize="13"/>
                           </DockPanel>
                           <TextBlock Text="{Binding StatusText}" Style="{StaticResource Hint}" Foreground="{Binding StatusBrush}" Margin="0,6,0,0"/>
 
-                          <DockPanel Margin="0,8,0,0" Visibility="{Binding IsApp, Converter={StaticResource BoolVis}}">
-                            <TextBlock Text="Argumentos" Style="{StaticResource FieldLabel}" Width="96" Margin="0" VerticalAlignment="Center"/>
-                            <TextBox Text="{Binding Args, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}"
-                                     FontSize="13" ToolTip="Opcional. Ejemplo: --new-window"/>
+                          <DockPanel Margin="0,12,0,0" Visibility="{Binding IsUrl, Converter={StaticResource BoolVis}}">
+                            <StackPanel DockPanel.Dock="Left">
+                              <TextBlock Text="{local:T 'Navegador'}" Style="{StaticResource FieldLabel}"/>
+                              <ComboBox Width="230" ItemsSource="{x:Static local:Catalog.Browsers}" ItemTemplate="{StaticResource LabelItem}"
+                                        SelectedValuePath="Key" SelectedValue="{Binding Browser}"/>
+                            </StackPanel>
+                            <TextBlock Text="{local:T 'Se abre en una ventana nueva para poder acomodarla.'}" Style="{StaticResource Hint}"
+                                       VerticalAlignment="Bottom" Margin="14,0,0,8"/>
                           </DockPanel>
 
-                          <DockPanel Margin="0,8,0,0" Visibility="{Binding IsUrl, Converter={StaticResource BoolVis}}">
-                            <TextBlock Text="Navegador" Style="{StaticResource FieldLabel}" Width="96" Margin="0" VerticalAlignment="Center"/>
-                            <ComboBox Width="220" ItemsSource="{x:Static local:Catalog.Browsers}" SelectedValuePath="Key"
-                                      SelectedValue="{Binding Browser}"/>
-                            <TextBlock Text="Se abre en una ventana nueva para poder acomodarla." Style="{StaticResource Hint}"
-                                       VerticalAlignment="Center" Margin="10,0,0,0"/>
-                          </DockPanel>
+                          <TextBlock Text="{local:T 'Posición de la ventana'}" Style="{StaticResource FieldLabel}" Margin="0,14,0,8"/>
+                          <ListBox Style="{StaticResource LayoutPicker}" ItemsSource="{x:Static local:Catalog.Layouts}"
+                                   SelectedValuePath="Key" SelectedValue="{Binding Layout}"/>
 
-                          <Border Margin="0,10,0,0" Padding="0,10,0,0" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0"
+                          <Border Margin="0,8,0,0" Padding="0,14,0,0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
                                   Visibility="{Binding IsApp, Converter={StaticResource BoolVis}}">
                             <StackPanel>
-                              <CheckBox Content="Recordar el último archivo usado en este espacio" IsChecked="{Binding Remember}"
-                                        Click="Remember_Click"/>
-                              <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowRememberDetails, Converter={StaticResource BoolVis}}">
+                              <CheckBox Content="{local:T 'Abrir con el último archivo que usaste'}" IsChecked="{Binding Remember}"/>
+                              <StackPanel Margin="30,10,0,0" Visibility="{Binding ShowRememberDetails, Converter={StaticResource BoolVis}}">
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
+                                           Text="{local:T 'La app se abre con el archivo más reciente de esos tipos que abriste desde la última activación. Si no hay ninguno, usa el archivo por defecto o se abre sin archivo.'}"/>
                                 <Grid>
                                   <Grid.ColumnDefinitions>
                                     <ColumnDefinition/>
@@ -294,33 +522,30 @@
                                     <ColumnDefinition/>
                                   </Grid.ColumnDefinitions>
                                   <StackPanel>
-                                    <TextBlock Text="Extensiones que se recuerdan" Style="{StaticResource FieldLabel}"/>
+                                    <TextBlock Text="{local:T 'Tipos de archivo'}" Style="{StaticResource FieldLabel}"/>
                                     <DockPanel>
-                                      <Button DockPanel.Dock="Right" Content="Tipos ▾" Click="ExtPresets_Click" Margin="8,0,0,0"/>
-                                      <TextBox Text="{Binding Exts, UpdateSourceTrigger=PropertyChanged}" ToolTip="Separadas por coma, por ejemplo: pdf, docx"/>
+                                      <Button DockPanel.Dock="Right" Click="ExtPresets_Click" Margin="8,0,0,0" ToolTip="{local:T 'Tipos comunes'}">
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="9"/>
+                                      </Button>
+                                      <TextBox Text="{Binding Exts, UpdateSourceTrigger=PropertyChanged}" ToolTip="{local:T 'Separadas por coma, por ejemplo: pdf, docx'}"/>
                                     </DockPanel>
                                   </StackPanel>
                                   <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Archivo por defecto (si todavía no hay ninguno)" Style="{StaticResource FieldLabel}"/>
+                                    <TextBlock Text="{local:T 'Archivo por defecto (opcional)'}" Style="{StaticResource FieldLabel}"/>
                                     <DockPanel>
-                                      <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseFallback_Click" Margin="8,0,0,0"/>
-                                      <TextBox Text="{Binding Fallback, UpdateSourceTrigger=PropertyChanged}" ToolTip="Opcional"/>
+                                      <Button DockPanel.Dock="Right" Content="{local:T 'Examinar…'}" Click="BrowseFallback_Click" Margin="8,0,0,0"/>
+                                      <TextBox Text="{Binding Fallback, UpdateSourceTrigger=PropertyChanged}"/>
                                     </DockPanel>
                                   </StackPanel>
                                 </Grid>
-                                <DockPanel Margin="0,8,0,0">
-                                  <Button DockPanel.Dock="Right" Content="Olvidar" Click="Forget_Click" Margin="8,0,0,0"
+                                <DockPanel Margin="0,10,0,0">
+                                  <Button DockPanel.Dock="Right" Content="{local:T 'Olvidar'}" Click="Forget_Click" Margin="8,0,0,0"
                                           Visibility="{Binding HasLastFile, Converter={StaticResource BoolVis}}"/>
                                   <TextBlock Text="{Binding LastFileText}" Style="{StaticResource Hint}" VerticalAlignment="Center"/>
                                 </DockPanel>
-                                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
-                                           Text="Al activar, se busca el archivo más reciente de esos tipos que abriste desde la última activación y se pone donde esté {ultimo} en los argumentos. Si no hay ninguno, se usa el archivo por defecto o la app se abre sin archivo."/>
                               </StackPanel>
                             </StackPanel>
                           </Border>
-
-                          <ListBox Style="{StaticResource LayoutPicker}" Margin="0,12,0,0" ItemsSource="{x:Static local:Catalog.Layouts}"
-                                   SelectedValuePath="Key" SelectedValue="{Binding Layout}"/>
                         </StackPanel>
                       </Border>
                       <DataTemplate.Triggers>
@@ -337,73 +562,84 @@
             <!-- Procesos a cerrar -->
             <Border Style="{StaticResource Panel}">
               <StackPanel>
-                <TextBlock Style="{StaticResource H3}" Text="Cerrar procesos conflictivos antes de iniciar"/>
-                <TextBlock Style="{StaticResource Hint}" Margin="0,-6,0,10"
-                           Text="Un nombre por línea, por ejemplo chrome.exe o discord.exe. Se cierran a la fuerza: se pierde lo que no esté guardado."/>
-                <TextBox Text="{Binding KillText, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" MinHeight="72"
+                <TextBlock Style="{StaticResource H3}" Text="{local:T 'Cerrar programas antes de empezar'}" Margin="0,0,0,4"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
+                           Text="{local:T 'Un nombre por línea, por ejemplo chrome.exe o discord.exe. Se cierran a la fuerza: se pierde lo que no esté guardado.'}"/>
+                <TextBox Text="{Binding KillText, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" MinHeight="76"
                          VerticalContentAlignment="Top" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="13"/>
               </StackPanel>
             </Border>
           </StackPanel>
 
-          <!-- Vista previa -->
-          <Border Grid.Column="2" Style="{StaticResource Panel}" VerticalAlignment="Top">
-            <StackPanel>
-              <TextBlock Style="{StaticResource H3}" Text="Vista previa en pantalla"/>
-              <local:MonitorPreview Profile="{Binding}" Revision="{Binding Revision}" ShowNumbers="True"/>
-              <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="Agrega elementos para verlos aquí."
-                         Visibility="{Binding HasNoItems, Converter={StaticResource BoolVis}}"/>
-              <ItemsControl ItemsSource="{Binding EnabledItems}" Margin="0,12,0,0" Focusable="False">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <DockPanel Margin="0,0,0,6">
-                      <Border DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="5" Background="{Binding TileBrush}" Margin="0,0,8,0">
-                        <TextBlock Text="{Binding Num}" Foreground="#0E0E12" FontWeight="Bold" FontSize="11"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                      </Border>
-                      <TextBlock DockPanel.Dock="Right" Text="{Binding LayoutLabel}" Foreground="{StaticResource MutedBrush}"
-                                 FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                      <TextBlock Text="{Binding DisplayName}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                    </DockPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Border>
+          <!-- Vista previa + Activar ahora -->
+          <StackPanel Grid.Column="2" VerticalAlignment="Top">
+            <Border Style="{StaticResource Panel}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource H3}" Text="{local:T 'Vista previa en pantalla'}"/>
+                <local:MonitorPreview Profile="{Binding}" Revision="{Binding Revision}" ShowNumbers="True"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" Text="{local:T 'Agrega elementos para verlos aquí.'}"
+                           Visibility="{Binding HasNoItems, Converter={StaticResource BoolVis}}"/>
+                <ItemsControl ItemsSource="{Binding EnabledItems}" Margin="0,12,0,0" Focusable="False">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <DockPanel Margin="0,0,0,6">
+                        <Border DockPanel.Dock="Left" Width="20" Height="20" CornerRadius="4" Background="{Binding TileBrush}" Margin="0,0,8,0">
+                          <TextBlock Text="{Binding Num}" Foreground="#111111" FontWeight="Bold" FontSize="11"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding LayoutLabel}" Foreground="{DynamicResource MutedBrush}"
+                                   FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <TextBlock Text="{Binding DisplayName}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      </DockPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+            <Button Style="{StaticResource SpaceButton}" Background="{Binding AccentBrush}" Click="ActivateEditing_Click"
+                    HorizontalAlignment="Stretch" MinHeight="44" AutomationProperties.Name="{local:T 'Activar ahora'}"
+                    Visibility="{Binding DataContext.IsExistingProfile, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVis}}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Icon}" Text="&#xE768;" FontSize="13" Margin="0,0,10,0"/>
+                <TextBlock Text="{local:T 'Activar ahora'}" FontSize="14.5"/>
+              </StackPanel>
+            </Button>
+          </StackPanel>
         </Grid>
       </StackPanel>
     </ScrollViewer>
 
     <!-- ===================== Progreso de activación ===================== -->
-    <Grid Background="#A0101013" Visibility="{Binding Progress.Visible, Converter={StaticResource BoolVis}}">
-      <Border DataContext="{Binding Progress}" Width="540" MaxHeight="640" Padding="22" CornerRadius="16"
-              Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+    <Grid Background="{DynamicResource OverlayBrush}" Visibility="{Binding Progress.Visible, Converter={StaticResource BoolVis}}">
+      <Border DataContext="{Binding Progress}" Width="540" MaxHeight="640" Padding="24" CornerRadius="8"
+              Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
               HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.35"/>
+        </Border.Effect>
         <DockPanel>
-          <TextBlock DockPanel.Dock="Top" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
-            <Run Text="{Binding Icon, Mode=OneWay}" FontFamily="{StaticResource EmojiFont}"/>
-            <Run Text="{Binding Title, Mode=OneWay}"/>
-          </TextBlock>
-          <ProgressBar DockPanel.Dock="Top" Height="6" Margin="0,16" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
-                       Foreground="{Binding Accent}" Background="{StaticResource BgBrush}" BorderThickness="0">
+          <TextBlock DockPanel.Dock="Top" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                     Text="{Binding Title}"/>
+          <ProgressBar DockPanel.Dock="Top" Height="4" Margin="0,16" Maximum="100" Value="{Binding Percent, Mode=OneWay}"
+                       Foreground="{Binding Accent}" Background="{DynamicResource LineBrush}" BorderThickness="0">
             <ProgressBar.Template>
               <ControlTemplate TargetType="ProgressBar">
                 <Grid>
-                  <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3"/>
-                  <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="3" HorizontalAlignment="Left"/>
+                  <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="2"/>
+                  <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" CornerRadius="2" HorizontalAlignment="Left"/>
                 </Grid>
               </ControlTemplate>
             </ProgressBar.Template>
           </ProgressBar>
 
-          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-            <Button Content="Cancelar" Click="Cancel_Click" IsEnabled="{Binding CanCancel}"
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="{local:T 'Cancelar'}" Click="Cancel_Click" IsEnabled="{Binding CanCancel}" MinWidth="100"
                     Visibility="{Binding Running, Converter={StaticResource BoolVis}}"/>
-            <Button Content="Cerrar" Style="{StaticResource PrimaryButton}" Background="{Binding Accent}" Click="CloseProgress_Click"
+            <Button Content="{local:T 'Cerrar'}" Style="{StaticResource PrimaryButton}" Click="CloseProgress_Click" MinWidth="100"
                     Visibility="{Binding Done, Converter={StaticResource BoolVis}}"/>
           </StackPanel>
 
-          <Border DockPanel.Dock="Bottom" Background="{StaticResource BgBrush}" CornerRadius="8" Padding="12,10" Margin="0,8,0,0"
+          <Border DockPanel.Dock="Bottom" Background="{DynamicResource InputBrush}" CornerRadius="6" Padding="14,12" Margin="0,8,0,0"
                   Visibility="{Binding Done, Converter={StaticResource BoolVis}}">
             <StackPanel>
               <TextBlock Text="{Binding SummaryTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -421,14 +657,14 @@
             <ItemsControl ItemsSource="{Binding Steps}" Focusable="False">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Grid Margin="0,0,0,10">
+                  <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="28"/>
+                      <ColumnDefinition Width="30"/>
                       <ColumnDefinition Width="*"/>
                       <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Border Width="18" Height="18" CornerRadius="9" Background="{Binding GlyphBrush}" HorizontalAlignment="Left"
-                            VerticalAlignment="Top" Margin="0,2,0,0">
+                    <Border Width="20" Height="20" CornerRadius="10" Background="{Binding GlyphBrush}" HorizontalAlignment="Left"
+                            VerticalAlignment="Top" Margin="0,1,0,0">
                       <Border.Style>
                         <Style TargetType="Border">
                           <Style.Triggers>
@@ -448,15 +684,15 @@
                           </Style.Triggers>
                         </Style>
                       </Border.Style>
-                      <TextBlock Text="{Binding Glyph}" Foreground="#0E0E12" FontSize="11" FontWeight="Bold"
+                      <TextBlock Text="{Binding Glyph}" Foreground="#111111" FontSize="11" FontWeight="Bold"
                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Grid.Column="1">
                       <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                       <TextBlock Text="{Binding Detail}" Foreground="{Binding DetailBrush}" FontSize="12.5" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <Button Grid.Column="2" Content="Ya abrió" Click="Skip_Click" Padding="10,3" FontSize="12.5" Margin="8,0,0,0"
-                            VerticalAlignment="Top" ToolTip="Si ya ves la ventana abierta, deja de esperarla"
+                    <Button Grid.Column="2" Content="{local:T 'Ya abrió'}" Click="Skip_Click" Padding="10,3" MinHeight="28" FontSize="12.5" Margin="8,0,0,0"
+                            VerticalAlignment="Top" ToolTip="{local:T 'Si ya ves la ventana abierta, deja de esperarla'}"
                             Visibility="{Binding CanSkip, Converter={StaticResource BoolVis}}"/>
                   </Grid>
                 </DataTemplate>
@@ -468,10 +704,17 @@
     </Grid>
 
     <!-- Avisos breves -->
-    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="18" Padding="14,9" MaxWidth="380" CornerRadius="8"
-            Background="{StaticResource Surface2Brush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Padding="16,10" MaxWidth="380" CornerRadius="6"
+            Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
             Visibility="{Binding ToastVisible, Converter={StaticResource BoolVis}}">
-      <TextBlock Text="{Binding ToastText}" TextWrapping="Wrap"/>
+      <Border.Effect>
+        <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.3"/>
+      </Border.Effect>
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE946;" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
+        <TextBlock Text="{Binding ToastText}" TextWrapping="Wrap"/>
+      </DockPanel>
     </Border>
   </Grid>
+  </DockPanel>
 </Window>

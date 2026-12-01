@@ -58,26 +58,26 @@ namespace WorkspaceLauncher
         public static Check Validate(WorkspaceItem it)
         {
             var raw = (it.Path ?? "").Trim();
-            if (raw.Length == 0) return new Check(false, "Falta la ruta o comando.");
+            if (raw.Length == 0) return new Check(false, Loc.T("Falta la ruta o comando."));
             var p = Expand(raw);
             switch (it.Type)
             {
                 case "url":
                     return Uri.TryCreate(NormalizeUrl(p), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
-                        ? new Check(true, "URL válida")
-                        : new Check(false, "La URL no es válida. Debe empezar con http:// o https://");
+                        ? new Check(true, Loc.T("URL válida"))
+                        : new Check(false, Loc.T("La URL no es válida. Debe empezar con http:// o https://"));
                 case "uri":
                     return SchemeRx.IsMatch(p) && !DriveRx.IsMatch(p)
-                        ? new Check(true, "URI válida")
-                        : new Check(false, "Debe tener formato esquema:..., por ejemplo steam://rungameid/252950");
+                        ? new Check(true, Loc.T("URI válida"))
+                        : new Check(false, Loc.T("Debe tener formato esquema:..., por ejemplo steam://rungameid/252950"));
                 case "folder":
-                    if (Directory.Exists(p)) return new Check(true, "Carpeta encontrada");
-                    return new Check(false, File.Exists(p) ? "La ruta es un archivo, no una carpeta." : "La carpeta no existe.");
+                    if (Directory.Exists(p)) return new Check(true, Loc.T("Carpeta encontrada"));
+                    return new Check(false, File.Exists(p) ? Loc.T("La ruta es un archivo, no una carpeta.") : Loc.T("La carpeta no existe."));
                 case "app":
-                    if (!HasSep(p)) return new Check(true, "Se buscará entre las apps registradas de Windows");
-                    return File.Exists(p) ? new Check(true, "Archivo encontrado") : new Check(false, "El archivo no existe.");
+                    if (!HasSep(p)) return new Check(true, Loc.T("Se buscará entre las apps registradas de Windows"));
+                    return File.Exists(p) ? new Check(true, Loc.T("Archivo encontrado")) : new Check(false, Loc.T("El archivo no existe."));
                 default:
-                    return new Check(false, "Tipo desconocido.");
+                    return new Check(false, Loc.T("Tipo desconocido."));
             }
         }
 
@@ -155,7 +155,7 @@ namespace WorkspaceLauncher
                     hint.Proc = ProcHint(p, args);
                     if (HasSep(p))
                     {
-                        if (!File.Exists(p)) throw new LaunchException("No se encontró el programa. Revisa la ruta.");
+                        if (!File.Exists(p)) throw new LaunchException(Loc.T("No se encontró el programa. Revisa la ruta."));
                         try
                         {
                             Run(new ProcessStartInfo(p, args) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(p) ?? "" });
@@ -171,7 +171,7 @@ namespace WorkspaceLauncher
                 }
 
                 default:
-                    throw new LaunchException("Tipo desconocido.");
+                    throw new LaunchException(Loc.T("Tipo desconocido."));
             }
             return hint;
         }
@@ -189,7 +189,7 @@ namespace WorkspaceLauncher
             bool any = false, denied = false;
             foreach (var p in procs)
             {
-                try { p.Kill(true); any = true; }
+                try { p.KillTree(); any = true; }
                 catch (Win32Exception) { denied = true; }
                 catch (AggregateException) { any = true; denied = true; }
                 catch (InvalidOperationException) { }
@@ -206,10 +206,10 @@ namespace WorkspaceLauncher
             {
                 return w.NativeErrorCode switch
                 {
-                    2 or 3 => "No se encontró el programa o el archivo. Revisa la ruta.",
-                    5 => "Permiso denegado al abrir el programa.",
-                    1155 => "No hay ninguna app asociada a este enlace o tipo de archivo.",
-                    1223 => "Se canceló la apertura.",
+                    2 or 3 => Loc.T("No se encontró el programa o el archivo. Revisa la ruta."),
+                    5 => Loc.T("Permiso denegado al abrir el programa."),
+                    1155 => Loc.T("No hay ninguna app asociada a este enlace o tipo de archivo."),
+                    1223 => Loc.T("Se canceló la apertura."),
                     _ => w.Message,
                 };
             }

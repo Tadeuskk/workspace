@@ -1,32 +1,52 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows.Media;
 
 namespace WorkspaceLauncher
 {
-    public sealed class Option
+    /// <summary>Opción de una lista (clave + texto). El texto se traduce y se actualiza al cambiar el idioma.</summary>
+    public sealed class Option : INotifyPropertyChanged
     {
-        public Option(string key, string label) { Key = key; Label = label; }
+        readonly string label;
+        public Option(string key, string label)
+        {
+            Key = key; this.label = label;
+            Loc.Changed += () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+        }
         public string Key { get; }
-        public string Label { get; }
+        public string Label => Loc.T(label);
+        public event PropertyChangedEventHandler PropertyChanged;
         public override string ToString() => Label;
     }
 
-    public sealed class MonitorOption
+    public sealed class MonitorOption : INotifyPropertyChanged
     {
-        public MonitorOption(string id, string label) { Id = id; Label = label; }
+        readonly Func<string> label;
+        public MonitorOption(string id, Func<string> label)
+        {
+            Id = id; this.label = label;
+            Loc.Changed += () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+        }
         public string Id { get; }
-        public string Label { get; }
+        /// <summary>El texto se arma en el idioma actual (por ejemplo "Pantalla 2 (principal) · 1920×1080").</summary>
+        public string Label => label();
+        public event PropertyChangedEventHandler PropertyChanged;
         public override string ToString() => Label;
     }
 
-    public sealed class LayoutDef
+    public sealed class LayoutDef : INotifyPropertyChanged
     {
+        readonly string label;
         public LayoutDef(string key, string label, double x, double y, double w, double h, bool move = true)
-        { Key = key; Label = label; X = x; Y = y; W = w; H = h; Move = move; }
+        {
+            Key = key; this.label = label; X = x; Y = y; W = w; H = h; Move = move;
+            Loc.Changed += () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+        }
+        public event PropertyChangedEventHandler PropertyChanged;
         public string Key { get; }
-        public string Label { get; }
+        public string Label => Loc.T(label);
         public double X { get; }
         public double Y { get; }
         public double W { get; }
@@ -37,8 +57,9 @@ namespace WorkspaceLauncher
 
     public sealed class Example
     {
-        public Example(string label, string path, string args = "") { Label = label; Path = path; Args = args; }
-        public string Label { get; }
+        readonly string label;
+        public Example(string label, string path, string args = "") { this.label = label; Path = path; Args = args; }
+        public string Label => Loc.T(label);
         public string Path { get; }
         public string Args { get; }
         public string Short => Label.Split(new[] { " (", ":" }, StringSplitOptions.None)[0];
@@ -136,10 +157,10 @@ namespace WorkspaceLauncher
 
         public static string Help(string type) => type switch
         {
-            "app" => "Ruta a un .exe o .lnk, o un nombre como notepad.exe. Admite variables como %USERPROFILE%.",
-            "folder" => "Ruta de una carpeta existente. Se abre en el Explorador.",
-            "url" => "Dirección que empieza con https://.",
-            "uri" => "Un enlace de protocolo, como steam://rungameid/ID o spotify:playlist:ID.",
+            "app" => Loc.T("Ruta a un .exe o .lnk, o un nombre como notepad.exe. Admite variables como %USERPROFILE%."),
+            "folder" => Loc.T("Ruta de una carpeta existente. Se abre en el Explorador."),
+            "url" => Loc.T("Dirección que empieza con https://."),
+            "uri" => Loc.T("Un enlace de protocolo, como steam://rungameid/ID o spotify:playlist:ID."),
             _ => "",
         };
 
@@ -167,12 +188,19 @@ namespace WorkspaceLauncher
     {
         static readonly string[] TileHex = { "#4cc2ff", "#7ee787", "#ffa657", "#d2a8ff", "#f2cc60", "#ff9ec7", "#79c0ff", "#ff7b72" };
 
-        public static readonly SolidColorBrush Ok = FromHex("#7ee787");
-        public static readonly SolidColorBrush Warn = FromHex("#f2cc60");
-        public static readonly SolidColorBrush Err = FromHex("#ff7b72");
-        public static readonly SolidColorBrush Muted = FromHex("#9b9ba8");
-        public static readonly SolidColorBrush Accent = FromHex("#4cc2ff");
-        public static readonly SolidColorBrush Line = FromHex("#3a3a43");
+        // Colores de texto y bordes: dependen del tema (oscuro o claro).
+        public static Brush Ok => Theme.Get("OkBrush");
+        public static Brush Warn => Theme.Get("WarnBrush");
+        public static Brush Err => Theme.Get("ErrBrush");
+        public static Brush Muted => Theme.Get("MutedBrush");
+        public static Brush Accent => Theme.Get("AccentBrush");
+        public static Brush Line => Theme.Get("LineBrush");
+        public static Brush LineHover => Theme.Get("LineHoverBrush");
+
+        // Círculos de estado del progreso: colores vivos que se ven bien en los dos temas.
+        public static readonly SolidColorBrush GlyphOk = FromHex("#7ee787");
+        public static readonly SolidColorBrush GlyphWarn = FromHex("#f2cc60");
+        public static readonly SolidColorBrush GlyphErr = FromHex("#ff7b72");
 
         public static Color ColorOf(string hex)
         {
@@ -185,6 +213,19 @@ namespace WorkspaceLauncher
             var c = ColorOf(hex);
             if (alpha != 255) c.A = alpha;
             var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        /// <summary>
+        /// Color de un espacio usado como texto: en modo claro se oscurece para que se lea bien sobre fondo blanco.
+        /// </summary>
+        public static SolidColorBrush AccentText(string hex)
+        {
+            if (Theme.IsDark) return FromHex(hex);
+            var c = ColorOf(hex);
+            var d = Color.FromRgb((byte)(c.R * 0.55), (byte)(c.G * 0.55), (byte)(c.B * 0.55));
+            var b = new SolidColorBrush(d);
             b.Freeze();
             return b;
         }

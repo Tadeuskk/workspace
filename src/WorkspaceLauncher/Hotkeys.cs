@@ -40,11 +40,11 @@ namespace WorkspaceLauncher
         /// <summary>Devuelve null si se registró o el motivo si no se pudo.</summary>
         public string Register(string accelerator, Action action)
         {
-            if (!TryParse(accelerator, out uint mods, out uint vk)) return "Atajo no válido.";
+            if (!TryParse(accelerator, out uint mods, out uint vk)) return Loc.T("Atajo no válido.");
             int id = nextId++;
             if (nextId > 0xBFFF) nextId = 1;
             if (!Win32.RegisterHotKey(hwnd, id, mods | MOD_NOREPEAT, vk))
-                return "Windows no permitió usar este atajo: ya lo usa otra app o el sistema.";
+                return Loc.T("Windows no permitió usar este atajo: ya lo usa otra app o el sistema.");
             actions[id] = action;
             return null;
         }

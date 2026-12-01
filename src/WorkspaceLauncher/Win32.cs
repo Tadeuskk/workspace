@@ -110,7 +110,7 @@ namespace WorkspaceLauncher
                 if ((GetWindowLongPtr(h, -20).ToInt64() & 0x80) != 0) return true; // WS_EX_TOOLWINDOW
                 if (DwmGetWindowAttributeInt(h, DWMWA_CLOAKED, out int cloaked, 4) == 0 && cloaked != 0) return true;
                 GetWindowThreadProcessId(h, out uint pid);
-                if (pid == (uint)Environment.ProcessId) return true;              // la propia ventana de Workspace Launcher nunca se acomoda
+                if (pid == (uint)Compat.ProcessId) return true;              // la propia ventana de Workspace nunca se acomoda
                 var title = new StringBuilder(256);
                 GetWindowText(h, title, title.Capacity);
                 var cls = new StringBuilder(256);
@@ -133,8 +133,8 @@ namespace WorkspaceLauncher
             {
                 int err = Marshal.GetLastWin32Error();
                 return err == 5
-                    ? "Windows no dejó mover esta ventana: la app se está ejecutando como administrador."
-                    : $"Windows no dejó mover la ventana (error {err}).";
+                    ? Loc.T("Windows no dejó mover esta ventana: la app se está ejecutando como administrador.")
+                    : Loc.F("Windows no dejó mover la ventana (error {0}).", err);
             }
             if (maximize) { ShowWindow(h, SW_MAXIMIZE); return ""; }
 

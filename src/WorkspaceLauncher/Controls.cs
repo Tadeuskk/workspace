@@ -91,12 +91,18 @@ namespace WorkspaceLauncher
         public string Layout { get => (string)GetValue(LayoutProperty); set => SetValue(LayoutProperty, value); }
         public bool Selected { get => (bool)GetValue(SelectedProperty); set => SetValue(SelectedProperty, value); }
 
-        static readonly Brush Idle = Palette.FromHex("#5a5a66");
+        public LayoutGlyph()
+        {
+            // Redibujar al cambiar entre modo claro y oscuro.
+            Loaded += (s, e) => Theme.Changed += InvalidateVisual;
+            Unloaded += (s, e) => Theme.Changed -= InvalidateVisual;
+        }
 
         protected override void OnRender(DrawingContext dc)
         {
             double W = ActualWidth, H = ActualHeight;
             if (W < 6 || H < 6) return;
+            var Idle = Palette.LineHover;
             var border = Selected ? Palette.Accent : Idle;
             var pen = new Pen(border, 1.5);
             pen.Freeze();
@@ -114,6 +120,44 @@ namespace WorkspaceLauncher
             {
                 dc.DrawLine(pen, new Point(W * 0.35, H / 2), new Point(W * 0.65, H / 2));
             }
+        }
+    }
+
+    /// <summary>
+    /// Dibuja un emoji centrado según su dibujo real, no según la línea de texto.
+    /// Así los iconos "bajitos" (como 🎮) no quedan caídos dentro de su recuadro.
+    /// </summary>
+    public sealed class EmojiIcon : FrameworkElement
+    {
+        public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
+            nameof(Text), typeof(string), typeof(EmojiIcon),
+            new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty IconSizeProperty = DependencyProperty.Register(
+            nameof(IconSize), typeof(double), typeof(EmojiIcon),
+            new FrameworkPropertyMetadata(20.0, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsMeasure));
+
+        public static readonly DependencyProperty ForegroundProperty = DependencyProperty.Register(
+            nameof(Foreground), typeof(Brush), typeof(EmojiIcon),
+            new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits));
+
+        public string Text { get => (string)GetValue(TextProperty); set => SetValue(TextProperty, value); }
+        public double IconSize { get => (double)GetValue(IconSizeProperty); set => SetValue(IconSizeProperty, value); }
+        public Brush Foreground { get => (Brush)GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+
+        static readonly Typeface Face = new Typeface(new FontFamily("Segoe UI Emoji"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+
+        protected override Size MeasureOverride(Size available) => new Size(IconSize * 1.25, IconSize * 1.25);
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (string.IsNullOrEmpty(Text)) return;
+            var ft = new FormattedText(Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, IconSize,
+                Foreground ?? Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            var ink = ft.BuildGeometry(new Point(0, 0)).Bounds;   // caja del dibujo real
+            if (ink.IsEmpty) ink = new Rect(0, 0, ft.Width, ft.Height);
+            var origin = new Point((ActualWidth - ink.Width) / 2 - ink.X, (ActualHeight - ink.Height) / 2 - ink.Y);
+            dc.DrawText(ft, new Point(Math.Round(origin.X), Math.Round(origin.Y)));
         }
     }
 

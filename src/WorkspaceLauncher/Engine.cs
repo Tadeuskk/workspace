@@ -64,10 +64,10 @@ namespace WorkspaceLauncher
             var warnings = new List<string>();
             var items = profile.Items.Where(i => i.Enabled).ToList();
             var kill = NormalizeKill(profile.Kill);
-            int timeoutMs = Math.Clamp(profile.Timeout, 3, 90) * 1000;
+            int timeoutMs = Compat.Clamp(profile.Timeout, 3, 90) * 1000;
 
             var steps = new List<(string Id, string Label)>();
-            if (kill.Count > 0) steps.Add((Id: "kill", Label: $"Cerrando procesos ({kill.Count})"));
+            if (kill.Count > 0) steps.Add((Id: "kill", Label: Loc.F("Cerrando procesos ({0})", kill.Count)));
             foreach (var i in items) steps.Add((Id: i.Id, Label: i.DisplayName));
             ui.Begin(profile, steps);
 
@@ -100,19 +100,19 @@ namespace WorkspaceLauncher
                 // 2) Cerrar procesos conflictivos
                 if (kill.Count > 0)
                 {
-                    ui.Update("kill", "running", "Liberando memoria…");
+                    ui.Update("kill", "running", Loc.T("Liberando memoria…"));
                     var res = await Task.Run(() => kill.Select(k => (Name: k, State: Launch.KillAll(k))).ToList());
                     var killed = res.Where(r => r.State == "killed" || r.State == "partial").Select(r => r.Name).ToList();
                     var denied = res.Where(r => r.State == "denied" || r.State == "partial").Select(r => r.Name).ToList();
                     if (denied.Count > 0)
                     {
-                        var msg = $"Sin permiso para cerrar: {string.Join(", ", denied)}. Ejecuta Workspace Launcher como administrador.";
+                        var msg = Loc.F("Sin permiso para cerrar: {0}. Ejecuta Workspace como administrador.", string.Join(", ", denied));
                         warnings.Add(msg);
                         ui.Update("kill", "warn", msg);
                     }
                     else
                     {
-                        ui.Update("kill", "done", killed.Count > 0 ? $"Cerrados: {string.Join(", ", killed)}" : "Ninguno estaba abierto");
+                        ui.Update("kill", "done", killed.Count > 0 ? Loc.F("Cerrados: {0}", string.Join(", ", killed)) : Loc.T("Ninguno estaba abierto"));
                     }
                     if (killed.Count > 0) await Task.Delay(400);
                 }
@@ -133,16 +133,16 @@ namespace WorkspaceLauncher
                 {
                     var check = Launch.Validate(st.Item);
                     if (!check.Ok) { Finish(st, "error", check.Message); return; }
-                    ui.Update(st.Item.Id, "running", "Abriendo…");
+                    ui.Update(st.Item.Id, "running", Loc.T("Abriendo…"));
                     try
                     {
                         st.Hint = await Task.Run(() => Launch.Start(st.Item));
                         if (!IsLive(st)) return;
                         var what = string.IsNullOrEmpty(st.Hint.File) ? "" : System.IO.Path.GetFileName(st.Hint.File);
-                        if (st.Target == null) { Finish(st, "done", what.Length > 0 ? $"Abierto: {what}" : "Abierto"); return; }
+                        if (st.Target == null) { Finish(st, "done", what.Length > 0 ? Loc.F("Abierto: {0}", what) : Loc.T("Abierto")); return; }
                         st.Status = "waiting";
                         st.T0 = DateTime.UtcNow;
-                        ui.Update(st.Item.Id, "running", what.Length > 0 ? $"Esperando la ventana… ({what})" : "Esperando la ventana…");
+                        ui.Update(st.Item.Id, "running", what.Length > 0 ? Loc.F("Esperando la ventana… ({0})", what) : Loc.T("Esperando la ventana…"));
                     }
                     catch (Exception e) { Finish(st, "error", Launch.Friendly(e)); }
                 }
@@ -153,7 +153,7 @@ namespace WorkspaceLauncher
                     st.Status = "verifying";
                     st.Tries = 0;
                     st.Reused = reused;
-                    ui.Update(st.Item.Id, "running", "Acomodando ventana…");
+                    ui.Update(st.Item.Id, "running", Loc.T("Acomodando ventana…"));
                     var target = st.Target.Value;
                     bool max = st.Max;
                     var hwnd = w.Hwnd;
@@ -173,7 +173,7 @@ namespace WorkspaceLauncher
                 {
                     foreach (var st in states)
                     {
-                        if (skip.Contains(st.Item.Id)) Finish(st, "done", "Confirmado manualmente");
+                        if (skip.Contains(st.Item.Id)) Finish(st, "done", Loc.T("Confirmado manualmente"));
                     }
                     if (!states.Any(IsLive)) break;
 
@@ -213,18 +213,18 @@ namespace WorkspaceLauncher
                                 && (st.Hint.Cls.Length == 0 || x.Cls == st.Hint.Cls))
                             : null;
                         if (existing != null) { taken.Add(existing.Hwnd); await PlaceWindow(st, existing, true); }
-                        else Finish(st, "warn", "Se abrió, pero no apareció una ventana nueva para acomodar (puede haberse abierto en una ventana existente). Usa «Ya abrió» si ya la ves.");
+                        else Finish(st, "warn", Loc.T("Se abrió, pero no apareció una ventana nueva para acomodar (puede haberse abierto en una ventana existente). Usa «Ya abrió» si ya la ves."));
                     }
 
                     // Verificación breve: algunas apps se reposicionan al terminar de cargar
                     foreach (var st in states.Where(s => s.Status == "verifying" && DateTime.UtcNow >= s.Next).ToList())
                     {
-                        if (st.Max) { Finish(st, "done", st.Reused ? "Ventana existente maximizada" : "Maximizada"); continue; }
+                        if (st.Max) { Finish(st, "done", st.Reused ? Loc.T("Ventana existente maximizada") : Loc.T("Maximizada")); continue; }
                         var target = st.Target.Value;
                         var hwnd = st.Hwnd;
                         var current = await Task.Run(() => Win32.VisibleRect(hwnd));
-                        if (Near(current, target)) Finish(st, "done", st.Reused ? "Ventana existente acomodada" : "Acomodada");
-                        else if (st.Tries >= 4) Finish(st, "warn", "La app no respetó la posición exacta (tiene un tamaño mínimo propio).");
+                        if (Near(current, target)) Finish(st, "done", st.Reused ? Loc.T("Ventana existente acomodada") : Loc.T("Acomodada"));
+                        else if (st.Tries >= 4) Finish(st, "warn", Loc.T("La app no respetó la posición exacta (tiene un tamaño mínimo propio)."));
                         else
                         {
                             st.Tries++;
@@ -241,7 +241,7 @@ namespace WorkspaceLauncher
             catch (Exception e)
             {
                 errors.Add(Launch.Friendly(e));
-                foreach (var st in states) Finish(st, "error", "No se pudo completar.");
+                foreach (var st in states) Finish(st, "error", Loc.T("No se pudo completar."));
             }
 
             bool cancelled = cts.IsCancellationRequested;
@@ -249,7 +249,7 @@ namespace WorkspaceLauncher
             {
                 if (!IsLive(st)) continue;
                 st.Status = "cancel";
-                ui.Update(st.Item.Id, "cancel", "Cancelado");
+                ui.Update(st.Item.Id, "cancel", Loc.T("Cancelado"));
             }
             Running = false;
             ui.Finish(cancelled, errors, warnings);

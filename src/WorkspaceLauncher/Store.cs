@@ -11,6 +11,7 @@ namespace WorkspaceLauncher
 {
     /// <summary>
     /// Guarda y carga los espacios en %APPDATA%\Workspace Launcher\workspaces.json.
+    /// La carpeta conserva el nombre antiguo a propósito: así cualquier versión encuentra los mismos espacios.
     /// Es la misma ruta y el mismo formato que la versión 1 (Electron), así que los espacios se conservan.
     /// </summary>
     public static class Store
@@ -58,7 +59,35 @@ namespace WorkspaceLauncher
             data.Version = 3;
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(data, Options));
-            File.Move(tmp, FilePath, true);
+            Compat.MoveOverwrite(tmp, FilePath);
+        }
+
+        /// <summary>Texto JSON de un espacio (sirve para copiarlo y para saber si cambió).</summary>
+        public static string Serialize(Profile p) => JsonSerializer.Serialize(p, Options);
+
+        /// <summary>Copia independiente de un espacio: el editor trabaja sobre la copia hasta «Guardar cambios».</summary>
+        public static Profile Clone(Profile p)
+        {
+            var copy = JsonSerializer.Deserialize<Profile>(Serialize(p), Options);
+            copy.Kill ??= new List<string>();
+            copy.Attach();
+            return copy;
+        }
+
+        /// <summary>Guarda una copia de seguridad de todos los espacios en el archivo elegido.</summary>
+        public static void Export(AppData data, string path)
+        {
+            data.Version = 3;
+            File.WriteAllText(path, JsonSerializer.Serialize(data, Options));
+        }
+
+        /// <summary>Lee los espacios de una copia de seguridad (también sirve un workspaces.json de cualquier versión).</summary>
+        public static List<Profile> ReadProfiles(string path)
+        {
+            var data = JsonSerializer.Deserialize<AppData>(File.ReadAllText(path), Options);
+            if (data?.Profiles == null) throw new InvalidDataException(Loc.T("El archivo no tiene espacios de Workspace."));
+            Normalize(data);
+            return data.Profiles.ToList();
         }
 
         static void Normalize(AppData d)
@@ -74,14 +103,11 @@ namespace WorkspaceLauncher
         static AppData Defaults()
         {
             var d = new AppData();
-            d.Profiles.Add(Make("Estudio / Facultad", "📚", "#4cc2ff", "Ctrl+Alt+1", new List<string>(),
-                new WorkspaceItem { Type = "url", Label = "Aula virtual", Path = "https://classroom.google.com", Layout = "left" },
-                new WorkspaceItem { Type = "folder", Label = "Documentos", Path = @"%USERPROFILE%\Documents", Layout = "tr" },
-                new WorkspaceItem { Type = "app", Label = "Bloc de notas", Path = "notepad.exe", Layout = "br" }));
-            d.Profiles.Add(Make("Programación", "💻", "#7ee787", "Ctrl+Alt+2", new List<string>(),
+            // Espacios que ve una persona la primera vez que abre la app (si ya tiene workspaces.json, no se usan).
+            d.Profiles.Add(Make(Loc.T("Estudio"), "📚", "#7ee787", "Ctrl+Alt+1", new List<string>(),
                 new WorkspaceItem { Type = "app", Label = "VS Code", Path = @"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe", Args = "{ultimo}", Layout = "left", Remember = true, Exts = Catalog.CodeExts },
-                new WorkspaceItem { Type = "app", Label = "PDF en Edge", Path = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", Args = "--new-window {ultimo}", Layout = "right", Remember = true, Exts = "pdf" }));
-            d.Profiles.Add(Make("Modo Gaming", "🎮", "#ff7b72", "Ctrl+Alt+3", new List<string> { "chrome.exe", "msedge.exe" },
+                new WorkspaceItem { Type = "app", Label = Loc.T("PDF en Edge"), Path = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", Args = "--new-window {ultimo}", Layout = "right", Remember = true, Exts = "pdf" }));
+            d.Profiles.Add(Make(Loc.T("Modo Gaming"), "🎮", "#ff7b72", "Ctrl+Alt+2", new List<string> { "chrome.exe", "msedge.exe" },
                 new WorkspaceItem { Type = "uri", Label = "Steam", Path = "steam://open/main", Layout = "max" },
                 new WorkspaceItem { Type = "uri", Label = "Spotify", Path = "spotify:", Layout = "none" }));
             return d;
@@ -99,12 +125,14 @@ namespace WorkspaceLauncher
     public static class AutoStart
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string ValueName = "Workspace Launcher";
+        const string ValueName = "Workspace";
+        const string OldValueName = "Workspace Launcher"; // nombre que usaban las versiones anteriores
 
         public static void Apply(bool on)
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
-            if (on) key.SetValue(ValueName, $"\"{Environment.ProcessPath}\" --hidden");
+            key.DeleteValue(OldValueName, false);
+            if (on) key.SetValue(ValueName, $"\"{Compat.ExePath}\" --hidden");
             else key.DeleteValue(ValueName, false);
         }
     }

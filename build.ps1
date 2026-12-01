@@ -1,7 +1,10 @@
-﻿# Compila Workspace Launcher y genera el instalador en la carpeta dist.
-# Requisitos: .NET 10 SDK e Inno Setup 6.
-#   winget install Microsoft.DotNet.SDK.10
-#   winget install JRSoftware.InnoSetup
+﻿# Compila Workspace y deja en la carpeta dist:
+#   - Workspace-x.y.exe        → versión portable (un solo archivo, se abre sin instalar)
+#   - Workspace-Setup-x.y.exe  → instalador (solo si Inno Setup 6 está instalado)
+# Quien descarga la app NO necesita instalar nada: usa .NET Framework 4.8, que ya viene con Windows 10 y 11.
+# Para compilar (solo quien desarrolla):
+#   winget install Microsoft.DotNet.SDK.10      (obligatorio)
+#   winget install JRSoftware.InnoSetup         (opcional, para el instalador)
 # Uso: powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 $ErrorActionPreference = 'Stop'
@@ -11,15 +14,21 @@ $proj = Join-Path $root 'src\WorkspaceLauncher\WorkspaceLauncher.csproj'
 [xml]$xml = Get-Content $proj
 $version = @($xml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
 if (-not $version) { throw 'No se encontró <Version> en el .csproj.' }
-Write-Host "Compilando Workspace Launcher $version..." -ForegroundColor Cyan
+# Versión corta para mostrar: 2.1.0 → "2.1", 2.1.3 → "2.1.3"
+$parts = $version.Split('.')
+$short = if ($parts.Count -ge 3 -and $parts[2] -ne '0') { "$($parts[0]).$($parts[1]).$($parts[2])" } else { "$($parts[0]).$($parts[1])" }
+Write-Host "Compilando Workspace $short..." -ForegroundColor Cyan
 
 $out = Join-Path $root 'publish'
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
-
-dotnet publish $proj -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true -p:DebugType=none -o $out
+dotnet publish $proj -c Release -o $out
 if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación.' }
+
+$dist = Join-Path $root 'dist'
+New-Item -ItemType Directory -Force $dist | Out-Null
+$portable = Join-Path $dist "Workspace-$short.exe"
+Copy-Item (Join-Path $out 'Workspace.exe') $portable -Force
+Write-Host ("Portable: dist\Workspace-$short.exe ({0:N1} MB)" -f ((Get-Item $portable).Length / 1MB)) -ForegroundColor Green
 
 $iscc = Get-Command 'ISCC.exe' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
 if (-not $iscc) {
@@ -30,9 +39,13 @@ if (-not $iscc) {
   )
   $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
-if (-not $iscc) { throw 'No se encontró Inno Setup 6. Instálalo con: winget install JRSoftware.InnoSetup' }
+if (-not $iscc) {
+  Write-Host 'Inno Setup 6 no está instalado: se omite el instalador (la versión portable ya está lista).' -ForegroundColor Yellow
+  Write-Host 'Para generarlo: winget install JRSoftware.InnoSetup' -ForegroundColor Yellow
+  return
+}
 
-& $iscc "/DAppVersion=$version" (Join-Path $root 'installer\WorkspaceLauncher.iss')
+& $iscc "/DAppVersion=$short" (Join-Path $root 'installer\WorkspaceLauncher.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Falló la creación del instalador.' }
-
-Write-Host "Listo: dist\WorkspaceLauncher-Setup-$version.exe" -ForegroundColor Green
+$setup = Join-Path $dist "Workspace-Setup-$short.exe"
+Write-Host ("Instalador: dist\Workspace-Setup-$short.exe ({0:N1} MB)" -f ((Get-Item $setup).Length / 1MB)) -ForegroundColor Green

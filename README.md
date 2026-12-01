@@ -1,61 +1,79 @@
-# Workspace Launcher
+<div align="center">
 
-App de escritorio para Windows 10/11 que activa **espacios de trabajo** con un clic o un atajo de teclado global (por ejemplo `Ctrl+Alt+1`). Al activar un espacio:
+# Workspace
 
-1. Cierra los procesos que molestan (opcional), para liberar memoria.
-2. Abre **todo a la vez**: apps (`.exe` o accesos directos), carpetas, páginas web y URIs como `steam://` o `spotify:`.
-3. Acomoda cada ventana en su lugar apenas aparece: pantalla completa, mitades o cuadrantes, sobre el área útil del monitor elegido (sin la barra de tareas).
+**Tus apps, en su lugar, con un solo atajo.**
 
-También puede **recordar el último archivo** usado en cada espacio. Por ejemplo, un espacio de programación que abre VS Code a la izquierda con el último archivo de código y Edge a la derecha con el último PDF.
+[English](README.en.md) · [Descargar](https://github.com/Tadeuskk/workspace-launcher/releases/latest)
 
-## Características
+<img src="docs/principal-oscuro.png" alt="Workspace en modo oscuro" width="760">
 
-- Tarjetas grandes para activar cada espacio y editor con vista previa en un mini monitor.
-- Botones **Ya abrió** y **Cancelar** durante la activación.
-- Atajos globales que funcionan aunque la ventana esté cerrada (la app queda en la bandeja del sistema).
-- Opción de iniciar con Windows.
-- Configuración guardada automáticamente en `%APPDATA%\Workspace Launcher\workspaces.json`.
+</div>
 
-## Instalación
+---
 
-Descarga `WorkspaceLauncher-Setup-x.y.z.exe` desde la sección *Releases* y ejecútalo. Se instala solo para tu usuario (no pide administrador) y aparece en *Configuración → Aplicaciones instaladas*, desde donde se puede desinstalar. Al desinstalar pregunta si quieres conservar tus espacios.
+¿Te pasa que cada vez que te sentás a estudiar, programar o jugar repetís el mismo ritual? Abrir el editor, buscar el PDF, acomodar el navegador a un costado, cerrar Chrome porque se come la RAM…
 
-## Compilar desde el código
+**Workspace lo hace por vos.** Armás tus espacios una vez y después los abrís con un clic o con un atajo como `Ctrl+Alt+1`. Todo aparece a la vez y cada ventana cae justo donde la querés.
 
-Requisitos: [.NET 10 SDK](https://dotnet.microsoft.com/) e [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+## Lo que hace
+
+- 🚀 **Abre todo junto**: programas, carpetas, páginas web y enlaces como `steam://` o `spotify:`.
+- 🪟 **Acomoda cada ventana**: pantalla completa, mitades o cuartos, en el monitor que elijas y sin tapar la barra de tareas.
+- ⌨️ **Atajos globales**: funcionan aunque la ventana esté cerrada. Workspace espera tranquilo en la bandeja.
+- 📄 **Recuerda tu último archivo**: por ejemplo, abre VS Code con el último código que tocaste y Edge con el último PDF.
+- 🧹 **Libera memoria**: si querés, cierra antes los programas que molestan (ideal para jugar).
+- 🌗 **Se siente parte de Windows**: modo claro y oscuro, tu color de acento, y español o inglés. Por defecto sigue lo que uses en Windows.
+
+<div align="center">
+<img src="docs/editor-oscuro.png" alt="Editor de un espacio" width="760">
+</div>
+
+## Liviano de verdad
+
+Workspace pesa **1,4 MB** y usa unos **40 MB de RAM** con la ventana abierta (y casi nada cuando queda en la bandeja). No necesitás instalar nada extra: funciona con lo que ya trae Windows 10 y 11.
+
+Tampoco se conecta a internet ni junta datos. Tus espacios quedan guardados en tu PC, en `%APPDATA%\Workspace Launcher\workspaces.json`, y desde Configuración podés exportarlos para pasarlos a otra computadora.
+
+## Descargar
+
+En [**Releases**](https://github.com/Tadeuskk/workspace-launcher/releases/latest) hay dos opciones:
+
+| | |
+|---|---|
+| **`Workspace-Setup-x.y.exe`** | Instalador. Te deja elegir idioma, crea el acceso en el menú Inicio y se desinstala desde *Configuración → Aplicaciones*. |
+| **`Workspace-x.y.exe`** | Portable. Un solo archivo: doble clic y listo. |
+
+> Como el programa no está firmado digitalmente, Windows puede mostrar un aviso de SmartScreen. Tocá **Más información → Ejecutar de todas formas**.
+
+## En 30 segundos
+
+1. Abrí Workspace y tocá **Nuevo espacio**.
+2. Agregá lo que querés abrir y elegí dónde va cada ventana (la vista previa te muestra cómo va a quedar).
+3. Poné un atajo, tocá **Crear**… y probalo.
+
+<div align="center">
+<img src="docs/principal-claro.png" alt="Workspace en modo claro" width="560">
+</div>
+
+## Para curiosos
+
+Está hecho en C# con WPF sobre .NET Framework 4.8, y mueve las ventanas hablando directo con la API de Windows. Si querés compilarlo:
 
 ```powershell
 winget install Microsoft.DotNet.SDK.10
-winget install JRSoftware.InnoSetup
+winget install JRSoftware.InnoSetup   # opcional, solo para el instalador
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-El instalador queda en `dist\`. Para probar sin instalar: `dotnet run --project src\WorkspaceLauncher`.
+Los archivos quedan en `dist\`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
 
-## Tecnología
+---
 
-- **C# / .NET 10 con WPF** para la interfaz.
-- **API de Windows** (`user32.dll`, `dwmapi.dll`) llamada directamente desde C# para encontrar, mover y redimensionar ventanas, con soporte de varios monitores y escalado de pantalla (DPI).
-- **Inno Setup** para el instalador y el desinstalador.
+<div align="center">
 
-## Estructura
+Hecho por **Tadeuskk** · Licencia [MIT](LICENSE)
 
-| Archivo | Qué hace |
-|---|---|
-| `Engine.cs` | Activa un espacio: abre todo en paralelo y acomoda cada ventana al aparecer. |
-| `Win32.cs` | Llamadas a la API de Windows (ventanas, monitores). |
-| `Launch.cs` | Valida rutas, abre apps/carpetas/URLs, cierra procesos, lee archivos recientes. |
-| `Hotkeys.cs` | Atajos de teclado globales. |
-| `Models.cs`, `Store.cs` | Datos de los espacios y guardado en JSON. |
-| `MainWindow.xaml`, `ViewModels.cs` | Interfaz. |
+Si te sirve, dejale una ⭐ al repo: me ayuda un montón.
 
-## Limitaciones conocidas
-
-- Si una app abre en una ventana que ya existía (por ejemplo, una pestaña en un navegador ya abierto), no hay ventana nueva que acomodar; la app avisa y ofrece **Ya abrió**.
-- Windows no permite mover ventanas de programas ejecutados como administrador, salvo que Workspace Launcher también lo sea.
-- «Recordar el último archivo» usa la lista de recientes de Windows; un archivo que no queda registrado ahí no se detecta.
-- WPF muestra los emojis de los iconos en un solo color.
-
-## Historial
-
-La versión 1 estaba hecha con Electron. La versión 2 es una reescritura en C#/.NET: más liviana y sin intermediarios para mover ventanas. Conserva el mismo archivo de configuración, así que los espacios creados con la versión 1 se mantienen. Ver [CHANGELOG.md](CHANGELOG.md).
+</div>

@@ -77,9 +77,9 @@ namespace WorkspaceLauncher
         [JsonIgnore] public bool ShowRememberDetails => IsApp && remember;
         [JsonIgnore] public string PathHint => Catalog.Help(type);
         [JsonIgnore] public string LayoutLabel => Catalog.Layout(layout).Label;
-        [JsonIgnore] public string DisplayName => !string.IsNullOrWhiteSpace(label) ? label : (!string.IsNullOrWhiteSpace(path) ? path : "Sin nombre");
+        [JsonIgnore] public string DisplayName => !string.IsNullOrWhiteSpace(label) ? label : (!string.IsNullOrWhiteSpace(path) ? path : Loc.T("Sin nombre"));
         [JsonIgnore] public bool HasLastFile => lastFile != null;
-        [JsonIgnore] public string LastFileText => lastFile != null ? "Último recordado: " + lastFile : "Todavía no hay ningún archivo recordado.";
+        [JsonIgnore] public string LastFileText => lastFile != null ? Loc.T("Último recordado: ") + lastFile : Loc.T("Todavía no hay ningún archivo recordado.");
         [JsonIgnore] public string StatusText { get => statusText; private set => Set(ref statusText, value); }
         [JsonIgnore] public Brush StatusBrush => statusKind == "ok" ? Palette.Ok : statusKind == "bad" ? Palette.Err : Palette.Muted;
 
@@ -107,6 +107,9 @@ namespace WorkspaceLauncher
         {
             nameof(WorkspaceItem.StatusText), nameof(WorkspaceItem.StatusBrush), nameof(WorkspaceItem.Index),
             nameof(WorkspaceItem.Num), nameof(WorkspaceItem.TileBrush),
+            // Textos que se recalculan al cambiar el idioma: no son cambios del usuario.
+            nameof(WorkspaceItem.PathHint), nameof(WorkspaceItem.LayoutLabel),
+            nameof(WorkspaceItem.LastFileText), nameof(WorkspaceItem.DisplayName),
         };
 
         string id = Ids.New(), name = "Nuevo espacio", icon = "🚀", color = "#4cc2ff", shortcut = "", monitor = "primary", shortcutError;
@@ -124,12 +127,12 @@ namespace WorkspaceLauncher
         public string Color
         {
             get => color;
-            set { if (Set(ref color, string.IsNullOrEmpty(value) ? "#4cc2ff" : value)) { Raise(nameof(AccentBrush)); Raise(nameof(AccentSoft)); Bump(); } }
+            set { if (Set(ref color, string.IsNullOrEmpty(value) ? "#4cc2ff" : value)) { Raise(nameof(AccentBrush)); Raise(nameof(AccentSoft)); Raise(nameof(AccentText)); Raise(nameof(IsCustomColor)); Bump(); } }
         }
 
         public string Shortcut { get => shortcut; set { if (Set(ref shortcut, value ?? "")) Raise(nameof(ShortcutDisplay)); } }
         public string Monitor { get => monitor; set => Set(ref monitor, string.IsNullOrEmpty(value) ? "primary" : value); }
-        public int Timeout { get => timeout; set => Set(ref timeout, Math.Clamp(value, 3, 90)); }
+        public int Timeout { get => timeout; set => Set(ref timeout, Compat.Clamp(value, 3, 90)); }
         public long? LastActivated { get => lastActivated; set => Set(ref lastActivated, value); }
 
         public List<string> Kill
@@ -161,11 +164,15 @@ namespace WorkspaceLauncher
         }
 
         [JsonIgnore] public bool HasShortcutError => !string.IsNullOrEmpty(shortcutError);
-        [JsonIgnore] public string ShortcutHint => HasShortcutError ? shortcutError : "Haz clic en el campo y pulsa la combinación (ej. Ctrl+Alt+1). Escape o Retroceso la borran.";
+        [JsonIgnore] public string ShortcutHint => HasShortcutError ? shortcutError : Loc.T("Haz clic en el campo y pulsa la combinación (ej. Ctrl+Alt+1). Escape o Retroceso la borran.");
         [JsonIgnore] public Brush ShortcutHintBrush => HasShortcutError ? Palette.Err : Palette.Muted;
-        [JsonIgnore] public string ShortcutDisplay => string.IsNullOrEmpty(shortcut) ? "Sin atajo" : shortcut;
+        [JsonIgnore] public string ShortcutDisplay => string.IsNullOrEmpty(shortcut) ? Loc.T("Sin atajo") : shortcut;
         [JsonIgnore] public Brush AccentBrush => Palette.FromHex(color);
         [JsonIgnore] public Brush AccentSoft => Palette.FromHex(color, 0x3A);
+        /// <summary>Color del espacio para textos (más oscuro en modo claro).</summary>
+        [JsonIgnore] public Brush AccentText => Palette.AccentText(color);
+        /// <summary>El color no es uno de los predefinidos (lo eligió el usuario con «Otro color»).</summary>
+        [JsonIgnore] public bool IsCustomColor => !Catalog.Colors.Any(c => string.Equals(c, color, StringComparison.OrdinalIgnoreCase));
         [JsonIgnore] public List<WorkspaceItem> EnabledItems => items.Where(i => i.Enabled).ToList();
         [JsonIgnore] public bool HasNoItems => items.Count == 0;
 
@@ -173,7 +180,8 @@ namespace WorkspaceLauncher
         public string KillText
         {
             get => string.Join(Environment.NewLine, kill);
-            set => Kill = (value ?? "").Split(new[] { '\n', '\r', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            set => Kill = (value ?? "").Split(new[] { '\n', '\r', ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
         }
 
         [JsonIgnore]
@@ -182,8 +190,8 @@ namespace WorkspaceLauncher
             get
             {
                 int n = items.Count(i => i.Enabled);
-                var s = $"{n} {(n == 1 ? "elemento" : "elementos")}";
-                if (kill.Count > 0) s += $" · cierra {kill.Count} proceso{(kill.Count > 1 ? "s" : "")}";
+                var s = Loc.F(n == 1 ? "{0} elemento" : "{0} elementos", n);
+                if (kill.Count > 0) s += Loc.F(kill.Count == 1 ? " · cierra {0} proceso" : " · cierra {0} procesos", kill.Count);
                 return s;
             }
         }
@@ -233,8 +241,17 @@ namespace WorkspaceLauncher
 
     public sealed class AppSettings : Observable
     {
-        bool autostart;
+        bool autostart, closeToTray = true, notifications = true;
+        string theme = "system", language = "";
+        /// <summary>"system" (igual que Windows), "dark" o "light".</summary>
+        public string Theme { get => theme; set => Set(ref theme, string.IsNullOrEmpty(value) ? "system" : value); }
+        /// <summary>"" (el del instalador o el de Windows), "es" o "en".</summary>
+        public string Language { get => language; set => Set(ref language, value ?? ""); }
         public bool Autostart { get => autostart; set => Set(ref autostart, value); }
+        /// <summary>Al cerrar la ventana, la app sigue en la bandeja (si es false, se cierra del todo).</summary>
+        public bool CloseToTray { get => closeToTray; set => Set(ref closeToTray, value); }
+        /// <summary>Mostrar un aviso al terminar una activación hecha con la ventana cerrada.</summary>
+        public bool Notifications { get => notifications; set => Set(ref notifications, value); }
     }
 
     public sealed class AppData

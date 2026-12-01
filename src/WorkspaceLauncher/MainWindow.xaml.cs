@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -25,17 +26,68 @@ namespace WorkspaceLauncher
             {
                 if (e.PropertyName == nameof(MainVM.Editing)) { EditorScroll.ScrollToTop(); GridScroll.ScrollToTop(); }
             };
+            Theme.Changed += UpdateChrome;
+            Loc.Changed += UpdateChrome;
+            StateChanged += (s, e) => UpdateChrome();
         }
 
-        /// <summary>Crea la ventana sin mostrarla (para los atajos globales) y aplica la barra de título oscura.</summary>
+        /// <summary>Crea la ventana sin mostrarla (para los atajos globales) y prepara la barra de título propia.</summary>
         public void Init()
         {
             var hwnd = new WindowInteropHelper(this).EnsureHandle();
-            int dark = 1;
-            Win32.DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+            int round = 2;
+            Win32.DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int)); // DWMWA_WINDOW_CORNER_PREFERENCE: esquinas redondeadas (Windows 11)
             hotkeys = new HotkeyManager(hwnd);
             RegisterHotkeys();
+            UpdateChrome();
         }
+
+        // ---------------- Barra de título propia ----------------
+
+        /// <summary>Íconos y textos de la barra de título según el tema, el idioma y si la ventana está maximizada.</summary>
+        void UpdateChrome()
+        {
+            ThemeButton.Content = Theme.IsDark ? "\uE706" : "\uE708";   // sol = pasar a claro, luna = pasar a oscuro
+            ThemeButton.ToolTip = Loc.T(Theme.IsDark ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+            bool max = WindowState == WindowState.Maximized;
+            MaxButton.Content = max ? "\uE923" : "\uE922";
+            MaxButton.ToolTip = Loc.T(max ? "Restaurar" : "Maximizar");
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd != IntPtr.Zero)
+            {
+                int dark = Theme.IsDark ? 1 : 0;
+                Win32.DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE (borde y vista previa de Alt+Tab)
+            }
+            // Con barra de título propia, Windows maximiza la ventana un poco más grande que la pantalla
+            // (unos 8 px por lado). Se calcula cuánto sobra y se deja ese margen por dentro.
+            if (max) Dispatcher.BeginInvoke(new Action(FitMaximized), System.Windows.Threading.DispatcherPriority.Loaded);
+            else RootPanel.Margin = new Thickness(0);
+        }
+
+        void FitMaximized()
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero || WindowState != WindowState.Maximized) return;
+            var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetWindowRect(hwnd, out Win32.RECT rc) || !GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* el más cercano */), ref info)) return;
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+            double l = Math.Max(0, info.Work.Left - rc.Left) / dpi.DpiScaleX;
+            double t = Math.Max(0, info.Work.Top - rc.Top) / dpi.DpiScaleY;
+            double r = Math.Max(0, rc.Right - info.Work.Right) / dpi.DpiScaleX;
+            double b = Math.Max(0, rc.Bottom - info.Work.Bottom) / dpi.DpiScaleY;
+            RootPanel.Margin = new Thickness(l, t, r, b);
+        }
+
+        void ToggleTheme_Click(object sender, RoutedEventArgs e) => vm.ToggleTheme();
+        void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+        void Maximize_Click(object sender, RoutedEventArgs e) =>
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+        [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public Win32.RECT Monitor, Work; public uint Flags; }
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Win32.RECT rect);
 
         public void Dispose() => hotkeys?.Clear();
 
@@ -49,11 +101,11 @@ namespace WorkspaceLauncher
                 string err = null;
                 if (!string.IsNullOrEmpty(p.Shortcut))
                 {
-                    if (!seen.Add(p.Shortcut)) err = "Este atajo ya lo usa otro espacio.";
+                    if (!seen.Add(p.Shortcut)) err = Loc.T("Este atajo ya lo usa otro espacio.");
                     else
                     {
                         var profile = p;
-                        err = hotkeys.Register(p.Shortcut, () => _ = vm.Activate(profile));
+                        err = hotkeys.Register(p.Shortcut, () => _ = vm.Activate(profile, quiet: true)); // sin ventana de progreso salvo que algo falle
                     }
                 }
                 p.ShortcutError = err;
@@ -63,11 +115,18 @@ namespace WorkspaceLauncher
         protected override void OnClosing(CancelEventArgs e)
         {
             // Cerrar la ventana la deja en la bandeja: los atajos siguen funcionando.
+            // (Si en Configuración se desactivó "seguir en la bandeja", se cierra el programa.)
             if (!App.Quitting)
             {
                 e.Cancel = true;
+                if (!vm.CloseToTray)
+                {
+                    if (ConfirmLeaveEditor()) ((App)Application.Current).Quit();
+                    return;
+                }
                 vm.SaveNow();
                 Hide();
+                App.TrimWhenIdle();
             }
             base.OnClosing(e);
         }
@@ -84,37 +143,58 @@ namespace WorkspaceLauncher
         void EditCard_Click(object sender, RoutedEventArgs e)
         {
             e.Handled = true; // que no active la tarjeta
-            if (Ctx<Profile>(sender) is Profile p) vm.Editing = p;
+            if (Ctx<Profile>(sender) is Profile p) vm.BeginEdit(p);
         }
 
         void NewProfile_Click(object sender, RoutedEventArgs e) => vm.NewProfile();
 
-        void DataFolder_Click(object sender, RoutedEventArgs e)
-        {
-            try { Process.Start("explorer.exe", $"/select,\"{Store.FilePath}\"")?.Dispose(); }
-            catch (Exception ex) { vm.ShowToast("No se pudo abrir la carpeta: " + ex.Message); }
-        }
+        void OpenSettings_Click(object sender, RoutedEventArgs e) => vm.OpenSettings();
 
         // ---------------- Editor ----------------
 
+        /// <summary>
+        /// Si hay cambios sin guardar, pregunta qué hacer. Devuelve true si se puede salir del editor
+        /// (ya sea porque se guardó o porque se eligió descartar).
+        /// </summary>
+        public bool ConfirmLeaveEditor()
+        {
+            if (!vm.HasChanges) return true;
+            if (vm.IsNewProfile) { vm.CloseEditor(); return true; } // un espacio nuevo sin crear se descarta sin preguntar
+            var answer = MessageBox.Show(this, Loc.F("¿Guardar los cambios de «{0}» antes de salir?", vm.Editing.Name), Loc.T("Cambios sin guardar"),
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
+            if (answer == MessageBoxResult.Cancel) return false;
+            if (answer == MessageBoxResult.Yes) vm.SaveEditing();
+            else vm.CloseEditor();   // «No»: se descartan los cambios
+            return true;
+        }
+
         void Back_Click(object sender, RoutedEventArgs e)
         {
-            vm.SaveNow();
-            vm.Editing = null;
+            if (ConfirmLeaveEditor()) vm.CloseEditor();
         }
+
+        void SaveEditing_Click(object sender, RoutedEventArgs e) => vm.SaveEditing();
 
         void Delete_Click(object sender, RoutedEventArgs e)
         {
             var p = vm.Editing;
             if (p == null) return;
-            var answer = MessageBox.Show(this, $"¿Eliminar «{p.Name}»? Esta acción no se puede deshacer.", "Eliminar espacio",
+            var answer = MessageBox.Show(this, Loc.F("¿Eliminar «{0}»? Esta acción no se puede deshacer.", p.Name), Loc.T("Eliminar espacio"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (answer == MessageBoxResult.Yes) vm.DeleteProfile(p);
+            if (answer == MessageBoxResult.Yes) vm.DeleteEditing();
         }
 
         async void ActivateEditing_Click(object sender, RoutedEventArgs e)
         {
-            if (vm.Editing != null) await vm.Activate(vm.Editing);
+            if (vm.Editing == null) return;
+            if (vm.HasChanges)
+            {
+                var answer = MessageBox.Show(this, Loc.T("Hay cambios sin guardar. ¿Guardarlos y activar el espacio?"), Loc.T("Cambios sin guardar"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
+                if (answer != MessageBoxResult.Yes) return;
+                vm.SaveEditing();
+            }
+            if (vm.EditingOriginal != null) await vm.Activate(vm.EditingOriginal);
         }
 
         void Shortcut_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -141,6 +221,60 @@ namespace WorkspaceLauncher
         void Color_Click(object sender, RoutedEventArgs e)
         {
             if (vm.Editing != null && Ctx<string>(sender) is string color) vm.Editing.Color = color;
+        }
+
+        /// <summary>Abre el selector de color de la app para elegir cualquier color.</summary>
+        void CustomColor_Click(object sender, RoutedEventArgs e)
+        {
+            var p = vm.Editing;
+            if (p == null) return;
+            ColorPicker.Show(CustomColorButton, Palette.ColorOf(p.Color), c => p.Color = $"#{c.R:x2}{c.G:x2}{c.B:x2}");
+        }
+
+        // ---------------- Configuración ----------------
+
+        void CloseSettings_Click(object sender, RoutedEventArgs e) => vm.CloseSettings();
+
+        void Export_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = Loc.T("Guardar copia de seguridad de tus espacios"),
+                FileName = Loc.F("Workspace-espacios-{0}.json", DateTime.Now.ToString("yyyy-MM-dd")),
+                Filter = Loc.T("Copia de Workspace") + " (*.json)|*.json",
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            try
+            {
+                vm.ExportProfiles(dlg.FileName);
+                vm.ShowToast(Loc.T("Copia de seguridad guardada."));
+            }
+            catch (Exception ex) { vm.ShowToast(Loc.T("No se pudo guardar la copia: ") + ex.Message); }
+        }
+
+        void Import_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = Loc.T("Elegir una copia de seguridad de espacios"),
+                Filter = Loc.T("Copia de Workspace") + " (*.json)|*.json|" + Loc.T("Todos los archivos") + "|*.*",
+            };
+            if (dlg.ShowDialog(this) != true) return;
+            try
+            {
+                int n = vm.ImportProfiles(dlg.FileName);
+                vm.ShowToast(n == 1 ? Loc.T("Se agregó 1 espacio.") : Loc.F("Se agregaron {0} espacios.", n));
+            }
+            catch (Exception ex) { vm.ShowToast(Loc.T("No se pudo importar: ") + ex.Message); }
+        }
+
+        void Quit_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).Quit();
+
+        void Link_Click(object sender, RoutedEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.Tag is string url)) return;
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
+            catch (Exception ex) { vm.ShowToast(Loc.T("No se pudo abrir el enlace: ") + ex.Message); }
         }
 
         void AddItem_Click(object sender, RoutedEventArgs e)
@@ -174,19 +308,19 @@ namespace WorkspaceLauncher
             if (!(Ctx<WorkspaceItem>(sender) is WorkspaceItem it)) return;
             if (it.Type == "folder")
             {
-                var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Elige una carpeta" };
-                if (dlg.ShowDialog(this) == true)
+                var folder = Compat.PickFolder(new WindowInteropHelper(this).Handle, Loc.T("Elige una carpeta"));
+                if (folder != null)
                 {
-                    it.Path = dlg.FolderName;
-                    if (string.IsNullOrWhiteSpace(it.Label)) it.Label = System.IO.Path.GetFileName(dlg.FolderName.TrimEnd('\\'));
+                    it.Path = folder;
+                    if (string.IsNullOrWhiteSpace(it.Label)) it.Label = System.IO.Path.GetFileName(folder.TrimEnd('\\'));
                 }
             }
             else
             {
                 var dlg = new Microsoft.Win32.OpenFileDialog
                 {
-                    Title = "Elige un programa o acceso directo",
-                    Filter = "Programas y accesos directos|*.exe;*.lnk;*.bat;*.cmd|Todos los archivos|*.*",
+                    Title = Loc.T("Elige un programa o acceso directo"),
+                    Filter = Loc.T("Programas y accesos directos") + "|*.exe;*.lnk;*.bat;*.cmd|" + Loc.T("Todos los archivos") + "|*.*",
                 };
                 if (dlg.ShowDialog(this) == true)
                 {
@@ -199,7 +333,7 @@ namespace WorkspaceLauncher
         void BrowseFallback_Click(object sender, RoutedEventArgs e)
         {
             if (!(Ctx<WorkspaceItem>(sender) is WorkspaceItem it)) return;
-            var dlg = new Microsoft.Win32.OpenFileDialog { Title = "Elige el archivo por defecto", Filter = "Todos los archivos|*.*" };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Title = Loc.T("Elige el archivo por defecto"), Filter = Loc.T("Todos los archivos") + "|*.*" };
             if (dlg.ShowDialog(this) == true) it.Fallback = dlg.FileName;
         }
 
@@ -234,15 +368,6 @@ namespace WorkspaceLauncher
                 menu.Items.Add(mi);
             }
             menu.IsOpen = true;
-        }
-
-        void Remember_Click(object sender, RoutedEventArgs e)
-        {
-            if (!(Ctx<WorkspaceItem>(sender) is WorkspaceItem it)) return;
-            var a = it.Args ?? "";
-            it.Args = it.Remember
-                ? (a.Contains("{ultimo}") ? a : (a + " {ultimo}").Trim())
-                : a.Replace("{ultimo}", "").Trim();
         }
 
         void Forget_Click(object sender, RoutedEventArgs e)
