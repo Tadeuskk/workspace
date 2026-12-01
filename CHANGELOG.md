@@ -28,7 +28,7 @@ El formato de `workspaces.json` no cambia: la 2.2 lee y escribe el mismo archivo
 - Las rutas se comprueban en segundo plano: una carpeta de red apagada ya no congela la ventana mientras escribes.
 - Activar desde la bandeja ya no rehace el menú mientras se está usando, y los atajos solo se vuelven a registrar cuando cambian.
 - Con la app en la bandeja, avisos como «ya hay un espacio activándose» aparecen como globo de la bandeja.
-- El menú del ícono de la bandeja es más angosto: ya no tiene la columna vacía de la izquierda.
+- El menú del ícono de la bandeja es más angosto: mide lo justo para el texto, sin espacios vacíos a los lados.
 - La tarjeta de cada espacio cuenta solo los programas que de verdad se cierran, y el progreso muestra cuáles se cerraron aunque haya avisos.
 - Los mensajes de error están siempre en el idioma de la app y sin textos técnicos.
 - Los errores quedan en un registro local (`%APPDATA%\Workspace\workspace.log`) para poder ver qué pasó. Nunca se envía a ningún lado.

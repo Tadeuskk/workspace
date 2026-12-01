@@ -144,9 +144,31 @@ namespace Workspace
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             menu.Items.Add(Item(Loc.T("Abrir Workspace"), ShowMain));
             menu.Items.Add(Item(Loc.T("Salir"), () => Dispatcher.BeginInvoke(new Action(() => Quit()))));
+            menu.Opening += (s, a) => FitTrayMenu(menu);
             var old = tray.ContextMenuStrip;
             tray.ContextMenuStrip = menu;
             old?.Dispose();
+        }
+
+        /// <summary>
+        /// WinForms siempre reserva a la derecha lugar para atajos de teclado y flechas de submenú (aunque no haya ninguno),
+        /// y eso deja el menú muy ancho. Se mide el texto más largo y se fija el ancho con el mismo margen a los dos lados.
+        /// </summary>
+        static void FitTrayMenu(System.Windows.Forms.ContextMenuStrip menu)
+        {
+            menu.AutoSize = true; // primero el tamaño "natural", para tener la altura correcta
+            var natural = menu.PreferredSize;
+            int text = 0;
+            foreach (System.Windows.Forms.ToolStripItem it in menu.Items)
+            {
+                if (it is System.Windows.Forms.ToolStripMenuItem mi)
+                    text = Math.Max(text, System.Windows.Forms.TextRenderer.MeasureText(mi.Text, mi.Font,
+                        new System.Drawing.Size(int.MaxValue, int.MaxValue), System.Windows.Forms.TextFormatFlags.NoPadding).Width);
+            }
+            // El texto empieza a unos 10 px del borde izquierdo; con 16 px extra queda el mismo margen a la derecha.
+            int width = Math.Min(natural.Width, text + menu.LogicalToDeviceUnits(16));
+            menu.AutoSize = false;
+            menu.Size = new System.Drawing.Size(width, natural.Height);
         }
 
         void OnActivated(Profile p, int errors, bool cancelled)
