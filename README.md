@@ -1,77 +1,61 @@
 # Workspace Launcher
 
-App de escritorio para Windows 10/11 que prepara tu "espacio de trabajo" con un clic o un atajo de teclado global (por ejemplo `Ctrl+Alt+1`).
+App de escritorio para Windows 10/11 que activa **espacios de trabajo** con un clic o un atajo de teclado global (por ejemplo `Ctrl+Alt+1`). Al activar un espacio:
 
-Cada espacio puede:
+1. Cierra los procesos que molestan (opcional), para liberar memoria.
+2. Abre **todo a la vez**: apps (`.exe` o accesos directos), carpetas, páginas web y URIs como `steam://` o `spotify:`.
+3. Acomoda cada ventana en su lugar apenas aparece: pantalla completa, mitades o cuadrantes, sobre el área útil del monitor elegido (sin la barra de tareas).
 
-- **Cerrar procesos** que molestan (por ejemplo el navegador antes de jugar).
-- **Abrir a la vez** aplicaciones, carpetas, páginas web y enlaces de protocolo (`steam://`, `spotify:`…).
-- **Acomodar cada ventana** apenas aparece: pantalla completa, mitades o cuadrantes, en el monitor que elijas.
-- **Recordar el último archivo** que usaste en ese espacio (un PDF, un proyecto de código…) y volver a abrirlo con el marcador `{ultimo}` en los argumentos.
+También puede **recordar el último archivo** usado en cada espacio. Por ejemplo, un espacio de programación que abre VS Code a la izquierda con el último archivo de código y Edge a la derecha con el último PDF.
 
-La app vive en la bandeja del sistema y puede iniciarse con Windows.
+## Características
 
-## Instalar
+- Tarjetas grandes para activar cada espacio y editor con vista previa en un mini monitor.
+- Botones **Ya abrió** y **Cancelar** durante la activación.
+- Atajos globales que funcionan aunque la ventana esté cerrada (la app queda en la bandeja del sistema).
+- Opción de iniciar con Windows.
+- Configuración guardada automáticamente en `%APPDATA%\Workspace Launcher\workspaces.json`.
 
-1. Descarga `Workspace Launcher Setup` desde la sección **Releases** del repositorio, o compílalo tú (ver abajo).
-2. Ábrelo. Se instala solo para tu usuario (no pide permisos de administrador), crea accesos directos en el Escritorio y el menú Inicio y queda en **Configuración > Aplicaciones instaladas**.
+## Instalación
 
-Como el instalador no está firmado digitalmente, Windows SmartScreen puede mostrar un aviso: elige **Más información > Ejecutar de todas formas**.
-
-- **Actualizar:** ejecuta el instalador de la versión nueva; reemplaza la anterior y conserva tus espacios.
-- **Desinstalar:** desde Configuración > Aplicaciones instaladas. Pregunta si quieres borrar también tus espacios guardados (por defecto se conservan).
-
-Tus espacios se guardan en `%APPDATA%\Workspace Launcher\workspaces.json` (botón **Archivo de datos** en la app).
-
-## Uso rápido
-
-1. **Nuevo espacio** → ponle nombre, icono, color y un atajo opcional.
-2. **Agregar elemento** → elige el tipo (aplicación, carpeta, URL o juego/URI), la ruta y dónde ubicar la ventana. Hay ejemplos listos en cada tipo.
-3. Pulsa la tarjeta del espacio o su atajo. Mientras se activa, cada elemento muestra su estado; puedes pulsar **Ya abrió** para dejar de esperar una ventana o **Cancelar**.
-
-### Recordar el último archivo
-
-En un elemento de tipo aplicación marca **Recordar el último archivo usado en este espacio**, indica las extensiones (por ejemplo `pdf`) y usa `{ultimo}` en los argumentos:
-
-- VS Code: `Code.exe` con argumentos `{ultimo}` y extensiones de código.
-- PDF en Edge: `msedge.exe` con argumentos `--new-window {ultimo}` y extensión `pdf`.
-
-Al activar el espacio se busca, en la lista de archivos **Recientes** de Windows, el último archivo de esos tipos abierto desde la activación anterior.
+Descarga `WorkspaceLauncher-Setup-x.y.z.exe` desde la sección *Releases* y ejecútalo. Se instala solo para tu usuario (no pide administrador) y aparece en *Configuración → Aplicaciones instaladas*, desde donde se puede desinstalar. Al desinstalar pregunta si quieres conservar tus espacios.
 
 ## Compilar desde el código
 
-Requisitos: Windows 10/11 y [Node.js](https://nodejs.org) 22 o superior.
+Requisitos: [.NET 10 SDK](https://dotnet.microsoft.com/) e [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
-```bash
-npm install        # instala dependencias
-npm start          # abre la app en modo desarrollo
-npm run dist       # crea el instalador en dist/
+```powershell
+winget install Microsoft.DotNet.SDK.10
+winget install JRSoftware.InnoSetup
+powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-`npm run pack` genera solo la carpeta de la app sin instalador (`dist/win-unpacked`), útil para probar.
+El instalador queda en `dist\`. Para probar sin instalar: `dotnet run --project src\WorkspaceLauncher`.
 
-## Cómo está hecho
+## Tecnología
 
-| Parte | Archivo | Qué hace |
-|---|---|---|
-| Proceso principal | `main.js` | Datos, atajos globales, bandeja, activación en paralelo, recordar archivos |
-| Puente seguro | `preload.js` | Expone a la interfaz solo las funciones necesarias |
-| Interfaz | `src/` | HTML, CSS y JavaScript sin frameworks, estilo Windows 11 oscuro |
-| Motor de ventanas | `engine/worker.ps1` | Proceso PowerShell residente que usa `user32.dll` y `dwmapi.dll` para listar y mover ventanas; se comunica por líneas JSON |
-| Instalador | `build/installer.nsh` | Personaliza el instalador NSIS de electron-builder |
+- **C# / .NET 10 con WPF** para la interfaz.
+- **API de Windows** (`user32.dll`, `dwmapi.dll`) llamada directamente desde C# para encontrar, mover y redimensionar ventanas, con soporte de varios monitores y escalado de pantalla (DPI).
+- **Inno Setup** para el instalador y el desinstalador.
 
-Tecnologías: Electron, Node.js, PowerShell + Win32 API, NSIS (electron-builder).
+## Estructura
 
-## Limitaciones
+| Archivo | Qué hace |
+|---|---|
+| `Engine.cs` | Activa un espacio: abre todo en paralelo y acomoda cada ventana al aparecer. |
+| `Win32.cs` | Llamadas a la API de Windows (ventanas, monitores). |
+| `Launch.cs` | Valida rutas, abre apps/carpetas/URLs, cierra procesos, lee archivos recientes. |
+| `Hotkeys.cs` | Atajos de teclado globales. |
+| `Models.cs`, `Store.cs` | Datos de los espacios y guardado en JSON. |
+| `MainWindow.xaml`, `ViewModels.cs` | Interfaz. |
 
-- Si una app se abre dentro de una ventana que ya existía, no hay ventana nueva que acomodar (para URL/URI aparece un aviso; usa **Ya abrió**).
-- Windows no permite mover ventanas de programas ejecutados como administrador, salvo que Workspace Launcher también lo esté.
-- Algunos atajos están reservados por Windows u otras apps; la app avisa cuando no puede registrarlos.
+## Limitaciones conocidas
 
-## Versiones
+- Si una app abre en una ventana que ya existía (por ejemplo, una pestaña en un navegador ya abierto), no hay ventana nueva que acomodar; la app avisa y ofrece **Ya abrió**.
+- Windows no permite mover ventanas de programas ejecutados como administrador, salvo que Workspace Launcher también lo sea.
+- «Recordar el último archivo» usa la lista de recientes de Windows; un archivo que no queda registrado ahí no se detecta.
+- WPF muestra los emojis de los iconos en un solo color.
 
-Ver [CHANGELOG.md](CHANGELOG.md).
+## Historial
 
-## Licencia
-
-[MIT](LICENSE) © 2026 Tadeo Roldán
+La versión 1 estaba hecha con Electron. La versión 2 es una reescritura en C#/.NET: más liviana y sin intermediarios para mover ventanas. Conserva el mismo archivo de configuración, así que los espacios creados con la versión 1 se mantienen. Ver [CHANGELOG.md](CHANGELOG.md).

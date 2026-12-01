@@ -1,25 +1,19 @@
-# Dependencias y compilados
-node_modules/
+# Compilación
+bin/
+obj/
+publish/
 dist/
-out/
-*.blockmap
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+
+# Configuración local de Claude Code
+.claude/settings.local.json
 
 # Datos de usuario (nunca se suben)
 workspaces.json
-workspaces.json.*
 *.corrupto
-
-# Configuración local, secretos y registros
-.env
-.env.*
-*.log
-npm-debug.log*
-.claude/
-CLAUDE.local.md
-.vscode/
-.idea/
-
-# Archivos del sistema
-Thumbs.db
-desktop.ini
-.DS_Store
+*.tmp

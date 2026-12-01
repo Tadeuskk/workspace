@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Media;
+
+namespace WorkspaceLauncher
+{
+    public sealed class Option
+    {
+        public Option(string key, string label) { Key = key; Label = label; }
+        public string Key { get; }
+        public string Label { get; }
+        public override string ToString() => Label;
+    }
+
+    public sealed class MonitorOption
+    {
+        public MonitorOption(string id, string label) { Id = id; Label = label; }
+        public string Id { get; }
+        public string Label { get; }
+        public override string ToString() => Label;
+    }
+
+    public sealed class LayoutDef
+    {
+        public LayoutDef(string key, string label, double x, double y, double w, double h, bool move = true)
+        { Key = key; Label = label; X = x; Y = y; W = w; H = h; Move = move; }
+        public string Key { get; }
+        public string Label { get; }
+        public double X { get; }
+        public double Y { get; }
+        public double W { get; }
+        public double H { get; }
+        public bool Move { get; }
+        public override string ToString() => Label;
+    }
+
+    public sealed class Example
+    {
+        public Example(string label, string path, string args = "") { Label = label; Path = path; Args = args; }
+        public string Label { get; }
+        public string Path { get; }
+        public string Args { get; }
+        public string Short => Label.Split(new[] { " (", ":" }, StringSplitOptions.None)[0];
+    }
+
+    public sealed class NewCard
+    {
+        public static readonly NewCard Instance = new NewCard();
+    }
+
+    /// <summary>Listas fijas que usa la interfaz: tipos, disposiciones, ejemplos, iconos y colores.</summary>
+    public static class Catalog
+    {
+        public const string CodeExts = "py,js,ts,jsx,tsx,html,css,java,c,cpp,cs,php,go,rs,json,md,sql";
+
+        public static readonly Option[] Types =
+        {
+            new Option("app", "Aplicación (.exe / acceso directo)"),
+            new Option("folder", "Carpeta local"),
+            new Option("url", "URL web"),
+            new Option("uri", "Juego / URI"),
+        };
+
+        public static readonly Option[] Browsers =
+        {
+            new Option("default", "Predeterminado"),
+            new Option("msedge", "Microsoft Edge"),
+            new Option("chrome", "Google Chrome"),
+            new Option("firefox", "Firefox"),
+            new Option("brave", "Brave"),
+        };
+
+        public static readonly LayoutDef[] Layouts =
+        {
+            new LayoutDef("max", "Pantalla completa", 0, 0, 1, 1),
+            new LayoutDef("left", "Mitad izquierda", 0, 0, .5, 1),
+            new LayoutDef("right", "Mitad derecha", .5, 0, .5, 1),
+            new LayoutDef("tl", "Superior izquierdo", 0, 0, .5, .5),
+            new LayoutDef("tr", "Superior derecho", .5, 0, .5, .5),
+            new LayoutDef("bl", "Inferior izquierdo", 0, .5, .5, .5),
+            new LayoutDef("br", "Inferior derecho", .5, .5, .5, .5),
+            new LayoutDef("none", "No mover", 0, 0, 0, 0, false),
+        };
+
+        public static readonly string[] Emojis = { "📚", "💻", "🎮", "🎧", "🎨", "📊", "✉️", "🛠️", "🎬", "🏋️", "🧠", "🚀", "📝", "🌐", "☕", "📷" };
+        public static readonly string[] Colors = { "#4cc2ff", "#7ee787", "#ff7b72", "#d2a8ff", "#f2cc60", "#ffa657", "#79c0ff", "#ff9ec7" };
+
+        public static readonly Option[] ExtPresets =
+        {
+            new Option("pdf", "PDF"),
+            new Option(CodeExts, "Código"),
+            new Option("doc,docx", "Word"),
+            new Option("xls,xlsx,csv", "Excel"),
+            new Option("png,jpg,jpeg,gif,webp", "Imágenes"),
+        };
+
+        static readonly Dictionary<string, Example[]> ExamplesByType = new()
+        {
+            ["app"] = new[]
+            {
+                new Example("Bloc de notas", "notepad.exe"),
+                new Example("Calculadora", "calc.exe"),
+                new Example("Windows Terminal", "wt.exe"),
+                new Example("Google Chrome", @"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+                new Example("Microsoft Edge", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+                new Example("VS Code (instalación de usuario)", @"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe"),
+                new Example("Discord", @"%LOCALAPPDATA%\Discord\Update.exe", "--processStart Discord.exe"),
+            },
+            ["folder"] = new[]
+            {
+                new Example("Documentos", @"%USERPROFILE%\Documents"),
+                new Example("Descargas", @"%USERPROFILE%\Downloads"),
+                new Example("Escritorio", @"%USERPROFILE%\Desktop"),
+                new Example("Imágenes", @"%USERPROFILE%\Pictures"),
+            },
+            ["url"] = new[]
+            {
+                new Example("Google Classroom", "https://classroom.google.com"),
+                new Example("GitHub", "https://github.com"),
+                new Example("YouTube", "https://www.youtube.com"),
+                new Example("Gmail", "https://mail.google.com"),
+            },
+            ["uri"] = new[]
+            {
+                new Example("Steam (abrir)", "steam://open/main"),
+                new Example("Steam: juego por ID (ej. Rocket League)", "steam://rungameid/252950"),
+                new Example("Spotify (abrir)", "spotify:"),
+                new Example("Spotify: lista de reproducción", "spotify:playlist:ID_DE_LA_LISTA"),
+                new Example("Epic Games Launcher", "com.epicgames.launcher://apps"),
+            },
+        };
+
+        public static IReadOnlyList<Example> Examples(string type) =>
+            type != null && ExamplesByType.TryGetValue(type, out var list) ? list : Array.Empty<Example>();
+
+        public static string Help(string type) => type switch
+        {
+            "app" => "Ruta a un .exe o .lnk, o un nombre como notepad.exe. Admite variables como %USERPROFILE%.",
+            "folder" => "Ruta de una carpeta existente. Se abre en el Explorador.",
+            "url" => "Dirección que empieza con https://.",
+            "uri" => "Un enlace de protocolo, como steam://rungameid/ID o spotify:playlist:ID.",
+            _ => "",
+        };
+
+        public static LayoutDef Layout(string key) => Layouts.FirstOrDefault(l => l.Key == key) ?? Layouts[Layouts.Length - 1];
+
+        /// <summary>Calcula el rectángulo en píxeles reales dentro del área útil del monitor (sin la barra de tareas).</summary>
+        public static Win32.RECT RectFor(LayoutDef l, Win32.RECT wa)
+        {
+            int W = wa.Right - wa.Left, H = wa.Bottom - wa.Top;
+            int hw = W / 2, hh = H / 2;
+            int x = wa.Left + (l.X > 0 ? hw : 0);
+            int y = wa.Top + (l.Y > 0 ? hh : 0);
+            int w = l.W >= 1 ? W : (l.X > 0 ? W - hw : hw);
+            int h = l.H >= 1 ? H : (l.Y > 0 ? H - hh : hh);
+            return new Win32.RECT { Left = x, Top = y, Right = x + w, Bottom = y + h };
+        }
+
+        public static HashSet<string> ParseExts(string s) =>
+            new HashSet<string>(
+                (s ?? "").Split(new[] { ',', ';', ' ', '.', '\t' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim().ToLowerInvariant()),
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static class Palette
+    {
+        static readonly string[] TileHex = { "#4cc2ff", "#7ee787", "#ffa657", "#d2a8ff", "#f2cc60", "#ff9ec7", "#79c0ff", "#ff7b72" };
+
+        public static readonly SolidColorBrush Ok = FromHex("#7ee787");
+        public static readonly SolidColorBrush Warn = FromHex("#f2cc60");
+        public static readonly SolidColorBrush Err = FromHex("#ff7b72");
+        public static readonly SolidColorBrush Muted = FromHex("#9b9ba8");
+        public static readonly SolidColorBrush Accent = FromHex("#4cc2ff");
+        public static readonly SolidColorBrush Line = FromHex("#3a3a43");
+
+        public static Color ColorOf(string hex)
+        {
+            try { return (Color)ColorConverter.ConvertFromString(hex); }
+            catch { return Color.FromRgb(0x4c, 0xc2, 0xff); }
+        }
+
+        public static SolidColorBrush FromHex(string hex, byte alpha = 255)
+        {
+            var c = ColorOf(hex);
+            if (alpha != 255) c.A = alpha;
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            return b;
+        }
+
+        static string TileHexAt(int i) => TileHex[((i % TileHex.Length) + TileHex.Length) % TileHex.Length];
+        public static Color TileColor(int i) => ColorOf(TileHexAt(i));
+        public static SolidColorBrush Tile(int i) => FromHex(TileHexAt(i));
+    }
+}
