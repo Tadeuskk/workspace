@@ -192,6 +192,12 @@ namespace Workspace
             main?.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
             try { showEvent?.Set(); } catch { }
+            if (force)
+            {
+                // Si hay un aviso abierto (por ejemplo, una pregunta de Workspace), Shutdown espera a que se responda.
+                // Lo pide el instalador: los datos ya se guardaron, así que si en 3 segundos no terminó, se termina igual.
+                new Thread(() => { Thread.Sleep(3000); Environment.Exit(0); }) { IsBackground = true }.Start();
+            }
             Shutdown();
         }
 

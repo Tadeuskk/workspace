@@ -562,10 +562,15 @@ namespace Workspace
         public async Task Activate(Profile p, bool quiet = false)
         {
             if (p == null) return;
+            // "starting" cubre el momento en que se pregunta (como administrador): otro atajo no debe abrir un segundo aviso.
+            if (Engine.Running || starting) { ShowToast(Loc.T("Ya hay un espacio de trabajo activándose.")); return; }
+            starting = true;
             try
             {
-                if (Engine.Running) { ShowToast(Loc.T("Ya hay un espacio de trabajo activándose.")); return; }
-                if (Processes.IsElevated && ConfirmElevated != null && !ConfirmElevated(p)) return;
+                bool go;
+                try { go = !Processes.IsElevated || ConfirmElevated == null || ConfirmElevated(p); }
+                finally { starting = false; }
+                if (!go) return;
                 SaveNow();
                 Progress.Quiet = quiet;
                 var result = await Engine.RunAsync(p, Progress);
@@ -590,6 +595,8 @@ namespace Workspace
                 ShowToast(Launch.Friendly(e));
             }
         }
+
+        bool starting;
 
         public void CancelRun()
         {

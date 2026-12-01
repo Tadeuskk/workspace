@@ -161,6 +161,7 @@ namespace Workspace
                     if (problems.Count > 0)
                     {
                         var msg = string.Join(" ", problems);
+                        if (closed.Count > 0) msg = Loc.F("Cerrados: {0}", string.Join(", ", closed)) + ". " + msg;
                         warnings.Add(msg);
                         ui.Update("kill", StepStatus.Warn, msg);
                     }

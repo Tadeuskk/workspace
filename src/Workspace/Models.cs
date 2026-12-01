@@ -220,7 +220,9 @@ namespace Workspace
             {
                 int n = items.Count(i => i.Enabled);
                 var s = Loc.F(n == 1 ? "{0} elemento" : "{0} elementos", n);
-                if (kill.Count > 0) s += Loc.F(kill.Count == 1 ? " · cierra {0} proceso" : " · cierra {0} procesos", kill.Count);
+                // Solo cuenta los que de verdad se cierran (los programas de Windows protegidos no).
+                int k = Launch.NormalizeKill(kill).Count;
+                if (k > 0) s += Loc.F(k == 1 ? " · cierra {0} proceso" : " · cierra {0} procesos", k);
                 return s;
             }
         }
