@@ -5,7 +5,6 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Text.Json.Serialization;
 using System.Windows.Media;
 
 namespace Workspace
@@ -30,13 +29,21 @@ namespace Workspace
         public static string New() => Guid.NewGuid().ToString("N").Substring(0, 8);
     }
 
+    /// <summary>Tipos de elemento (se guardan como texto en workspaces.json).</summary>
+    public static class ItemTypes
+    {
+        public const string App = "app", Folder = "folder", Url = "url", Uri = "uri";
+    }
+
     /// <summary>Un elemento a abrir dentro de un espacio: app, carpeta, URL o URI.</summary>
     public sealed class WorkspaceItem : Observable
     {
-        string id = Ids.New(), type = "app", label = "", path = "", args = "", layout = "left", browser = "default", exts = "", fallback = "", lastFile;
-        bool enabled = true, remember;
+        string id = Ids.New(), type = ItemTypes.App, label = "", path = "", args = "", layout = "left", browser = "default", exts = "", fallback = "", lastFile;
+        bool enabled = true, remember, argsOpen;
         int index;
         string statusText = "", statusKind = "hint";
+        bool live;        // true cuando el elemento está en el editor: solo ahí se comprueba la ruta
+        int validation;   // cuenta de comprobaciones, para descartar resultados viejos
 
         public string Id { get => id; set => Set(ref id, string.IsNullOrEmpty(value) ? Ids.New() : value); }
         public bool Enabled { get => enabled; set => Set(ref enabled, value); }
@@ -46,15 +53,16 @@ namespace Workspace
             get => type;
             set
             {
-                if (!Set(ref type, value ?? "app")) return;
+                if (!Set(ref type, value ?? ItemTypes.App)) return;
                 Raise(nameof(IsApp)); Raise(nameof(IsUrl)); Raise(nameof(CanBrowse)); Raise(nameof(ShowRememberDetails)); Raise(nameof(PathHint));
-                Revalidate();
+                Raise(nameof(ShowArgs)); Raise(nameof(ShowAddArgs));
+                if (live) Revalidate();
             }
         }
 
         public string Label { get => label; set { if (Set(ref label, value ?? "")) Raise(nameof(DisplayName)); } }
-        public string Path { get => path; set { if (Set(ref path, value ?? "")) { Raise(nameof(DisplayName)); Revalidate(); } } }
-        public string Args { get => args; set => Set(ref args, value ?? ""); }
+        public string Path { get => path; set { if (Set(ref path, value ?? "")) { Raise(nameof(DisplayName)); if (live) Revalidate(debounce: true); } } }
+        public string Args { get => args; set { if (Set(ref args, value ?? "")) { Raise(nameof(ShowArgs)); Raise(nameof(ShowAddArgs)); } } }
         public string Layout { get => layout; set { if (Set(ref layout, value ?? "none")) Raise(nameof(LayoutLabel)); } }
         public string Browser { get => browser; set => Set(ref browser, value ?? "default"); }
         public bool Remember { get => remember; set { if (Set(ref remember, value)) Raise(nameof(ShowRememberDetails)); } }
@@ -68,34 +76,57 @@ namespace Workspace
         }
 
         // ---- Solo para la interfaz (no se guardan) ----
-        [JsonIgnore] public int Index { get => index; set { if (Set(ref index, value)) { Raise(nameof(Num)); Raise(nameof(TileBrush)); } } }
-        [JsonIgnore] public int Num => index + 1;
-        [JsonIgnore] public Brush TileBrush => Palette.Tile(index);
-        [JsonIgnore] public bool IsApp => type == "app";
-        [JsonIgnore] public bool IsUrl => type == "url";
-        [JsonIgnore] public bool CanBrowse => type == "app" || type == "folder";
-        [JsonIgnore] public bool ShowRememberDetails => IsApp && remember;
-        [JsonIgnore] public string PathHint => Catalog.Help(type);
-        [JsonIgnore] public string LayoutLabel => Catalog.Layout(layout).Label;
-        [JsonIgnore] public string DisplayName => !string.IsNullOrWhiteSpace(label) ? label : (!string.IsNullOrWhiteSpace(path) ? path : Loc.T("Sin nombre"));
-        [JsonIgnore] public bool HasLastFile => lastFile != null;
-        [JsonIgnore] public string LastFileText => lastFile != null ? Loc.T("Último recordado: ") + lastFile : Loc.T("Todavía no hay ningún archivo recordado.");
-        [JsonIgnore] public string StatusText { get => statusText; private set => Set(ref statusText, value); }
-        [JsonIgnore] public Brush StatusBrush => statusKind == "ok" ? Palette.Ok : statusKind == "bad" ? Palette.Err : Palette.Muted;
+        public int Index { get => index; set { if (Set(ref index, value)) { Raise(nameof(Num)); Raise(nameof(TileBrush)); } } }
+        public int Num => index + 1;
+        public Brush TileBrush => Palette.Tile(index);
+        public bool IsApp => type == ItemTypes.App;
+        public bool IsUrl => type == ItemTypes.Url;
+        public bool CanBrowse => type == ItemTypes.App || type == ItemTypes.Folder;
+        public bool ShowRememberDetails => IsApp && remember;
+        /// <summary>
+        /// El campo «Argumentos» se ve siempre que tenga algo (nunca se ejecuta nada que no se vea)
+        /// o cuando el usuario lo abre con «+ Argumentos».
+        /// </summary>
+        public bool ShowArgs => IsApp && (args.Length > 0 || argsOpen);
+        public bool ShowAddArgs => IsApp && !ShowArgs;
+        public bool ArgsOpen { get => argsOpen; set { if (Set(ref argsOpen, value)) { Raise(nameof(ShowArgs)); Raise(nameof(ShowAddArgs)); } } }
+        public string PathHint => Catalog.Help(type);
+        public string LayoutLabel => Catalog.Layout(layout).Label;
+        public string DisplayName => !string.IsNullOrWhiteSpace(label) ? label : (!string.IsNullOrWhiteSpace(path) ? path : Loc.T("Sin nombre"));
+        public bool HasLastFile => lastFile != null;
+        public string LastFileText => lastFile != null ? Loc.T("Último recordado: ") + lastFile : Loc.T("Todavía no hay ningún archivo recordado.");
+        public string StatusText { get => statusText; private set => Set(ref statusText, value); }
+        public Brush StatusBrush => statusKind == "ok" ? Palette.Ok : statusKind == "bad" ? Palette.Err : Palette.Muted;
 
-        public void Revalidate()
+        /// <summary>
+        /// Comprueba la ruta en segundo plano (una ruta de red apagada puede tardar muchos segundos y no debe congelar la ventana).
+        /// Con <paramref name="debounce"/> espera a que se deje de escribir.
+        /// </summary>
+        public async void Revalidate(bool debounce = false)
         {
-            if (string.IsNullOrWhiteSpace(path))
+            live = true;
+            int v = ++validation;
+            string t = type, p = path;
+            if (string.IsNullOrWhiteSpace(p))
             {
-                statusKind = "hint";
-                StatusText = Catalog.Help(type);
+                Apply("hint", Catalog.Help(t));
+                return;
             }
-            else
+            try
             {
-                var r = Launch.Validate(this);
-                statusKind = r.Ok ? "ok" : "bad";
-                StatusText = (r.Ok ? "✔ " : "✖ ") + r.Message;
+                if (debounce) await System.Threading.Tasks.Task.Delay(300);
+                if (v != validation) return;
+                var r = await System.Threading.Tasks.Task.Run(() => Launch.Validate(t, p));
+                if (v != validation) return;
+                Apply(r.Ok ? "ok" : "bad", (r.Ok ? "✔ " : "✖ ") + r.Message);
             }
+            catch (Exception e) { Log.Error("WorkspaceItem.Revalidate", e); }
+        }
+
+        void Apply(string kind, string text)
+        {
+            statusKind = kind;
+            StatusText = text;
             Raise(nameof(StatusBrush));
         }
     }
@@ -110,6 +141,7 @@ namespace Workspace
             // Textos que se recalculan al cambiar el idioma: no son cambios del usuario.
             nameof(WorkspaceItem.PathHint), nameof(WorkspaceItem.LayoutLabel),
             nameof(WorkspaceItem.LastFileText), nameof(WorkspaceItem.DisplayName),
+            nameof(WorkspaceItem.ArgsOpen), nameof(WorkspaceItem.ShowArgs), nameof(WorkspaceItem.ShowAddArgs),
         };
 
         string id = Ids.New(), name = "Nuevo espacio", icon = "🚀", color = "#4cc2ff", shortcut = "", monitor = "primary", shortcutError;
@@ -154,29 +186,27 @@ namespace Workspace
         }
 
         // ---- Solo para la interfaz (no se guardan) ----
-        [JsonIgnore] public int Revision { get => revision; private set => Set(ref revision, value); }
+        public int Revision { get => revision; private set => Set(ref revision, value); }
 
-        [JsonIgnore]
         public string ShortcutError
         {
             get => shortcutError;
             set { if (Set(ref shortcutError, value)) { Raise(nameof(HasShortcutError)); Raise(nameof(ShortcutHint)); Raise(nameof(ShortcutHintBrush)); } }
         }
 
-        [JsonIgnore] public bool HasShortcutError => !string.IsNullOrEmpty(shortcutError);
-        [JsonIgnore] public string ShortcutHint => HasShortcutError ? shortcutError : Loc.T("Haz clic en el campo y pulsa la combinación (ej. Ctrl+Alt+1). Escape o Retroceso la borran.");
-        [JsonIgnore] public Brush ShortcutHintBrush => HasShortcutError ? Palette.Err : Palette.Muted;
-        [JsonIgnore] public string ShortcutDisplay => string.IsNullOrEmpty(shortcut) ? Loc.T("Sin atajo") : shortcut;
-        [JsonIgnore] public Brush AccentBrush => Palette.FromHex(color);
-        [JsonIgnore] public Brush AccentSoft => Palette.FromHex(color, 0x3A);
+        public bool HasShortcutError => !string.IsNullOrEmpty(shortcutError);
+        public string ShortcutHint => HasShortcutError ? shortcutError : Loc.T("Haz clic en el campo y pulsa la combinación (ej. Ctrl+Alt+1). Escape o Retroceso la borran.");
+        public Brush ShortcutHintBrush => HasShortcutError ? Palette.Err : Palette.Muted;
+        public string ShortcutDisplay => string.IsNullOrEmpty(shortcut) ? Loc.T("Sin atajo") : shortcut;
+        public Brush AccentBrush => Palette.FromHex(color);
+        public Brush AccentSoft => Palette.FromHex(color, 0x3A);
         /// <summary>Color del espacio para textos (más oscuro en modo claro).</summary>
-        [JsonIgnore] public Brush AccentText => Palette.AccentText(color);
+        public Brush AccentText => Palette.AccentText(color);
         /// <summary>El color no es uno de los predefinidos (lo eligió el usuario con «Otro color»).</summary>
-        [JsonIgnore] public bool IsCustomColor => !Catalog.Colors.Any(c => string.Equals(c, color, StringComparison.OrdinalIgnoreCase));
-        [JsonIgnore] public List<WorkspaceItem> EnabledItems => items.Where(i => i.Enabled).ToList();
-        [JsonIgnore] public bool HasNoItems => items.Count == 0;
+        public bool IsCustomColor => !Catalog.Colors.Any(c => string.Equals(c, color, StringComparison.OrdinalIgnoreCase));
+        public List<WorkspaceItem> EnabledItems => items.Where(i => i.Enabled).ToList();
+        public bool HasNoItems => items.Count == 0;
 
-        [JsonIgnore]
         public string KillText
         {
             get => string.Join(Environment.NewLine, kill);
@@ -184,7 +214,6 @@ namespace Workspace
                 .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
         }
 
-        [JsonIgnore]
         public string Summary
         {
             get

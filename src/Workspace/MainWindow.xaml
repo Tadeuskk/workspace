@@ -133,8 +133,8 @@
         <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'Apariencia e idioma'}"/>
         <Border Style="{StaticResource SettingRow}">
           <DockPanel>
-            <ComboBox DockPanel.Dock="Right" Width="210" VerticalAlignment="Center" ItemsSource="{Binding ThemeOptions}"
-                      ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Key" SelectedValue="{Binding ThemeChoice}"/>
+            <ComboBox DockPanel.Dock="Right" Width="210" VerticalAlignment="Center" ItemsSource="{Binding Settings.ThemeOptions}"
+                      ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Key" SelectedValue="{Binding Settings.ThemeChoice}"/>
             <TextBlock Style="{StaticResource Icon}" Text="&#xE790;" FontSize="18" Margin="0,0,16,0"/>
             <StackPanel VerticalAlignment="Center">
               <TextBlock Text="{local:T 'Tema'}"/>
@@ -144,8 +144,8 @@
         </Border>
         <Border Style="{StaticResource SettingRow}">
           <DockPanel>
-            <ComboBox DockPanel.Dock="Right" Width="210" VerticalAlignment="Center" ItemsSource="{Binding LanguageOptions}"
-                      ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Key" SelectedValue="{Binding LanguageChoice}"/>
+            <ComboBox DockPanel.Dock="Right" Width="210" VerticalAlignment="Center" ItemsSource="{Binding Settings.LanguageOptions}"
+                      ItemTemplate="{StaticResource LabelItem}" SelectedValuePath="Key" SelectedValue="{Binding Settings.LanguageChoice}"/>
             <TextBlock Style="{StaticResource Icon}" Text="&#xF2B7;" FontSize="18" Margin="0,0,16,0"/>
             <StackPanel VerticalAlignment="Center">
               <TextBlock Text="{local:T 'Idioma'}"/>
@@ -157,7 +157,7 @@
         <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'General'}"/>
         <Border Style="{StaticResource SettingRow}">
           <DockPanel>
-            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding Autostart}" VerticalAlignment="Center"
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding Settings.Autostart}" VerticalAlignment="Center"
                       AutomationProperties.Name="{local:T 'Iniciar con Windows'}"/>
             <TextBlock Style="{StaticResource Icon}" Text="&#xE770;" FontSize="18" Margin="0,0,16,0"/>
             <StackPanel VerticalAlignment="Center">
@@ -168,7 +168,7 @@
         </Border>
         <Border Style="{StaticResource SettingRow}">
           <DockPanel>
-            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding CloseToTray}" VerticalAlignment="Center"
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding Settings.CloseToTray}" VerticalAlignment="Center"
                       AutomationProperties.Name="{local:T 'Al cerrar la ventana, seguir en la bandeja'}"/>
             <TextBlock Style="{StaticResource Icon}" Text="&#xE8A7;" FontSize="18" Margin="0,0,16,0"/>
             <StackPanel VerticalAlignment="Center">
@@ -179,7 +179,7 @@
         </Border>
         <Border Style="{StaticResource SettingRow}">
           <DockPanel>
-            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding Notifications}" VerticalAlignment="Center"
+            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Toggle}" IsChecked="{Binding Settings.Notifications}" VerticalAlignment="Center"
                       AutomationProperties.Name="{local:T 'Avisar cuando un espacio termina de abrirse'}"/>
             <TextBlock Style="{StaticResource Icon}" Text="&#xEA8F;" FontSize="18" Margin="0,0,16,0"/>
             <StackPanel VerticalAlignment="Center">
@@ -494,6 +494,15 @@
                           </DockPanel>
                           <TextBlock Text="{Binding StatusText}" Style="{StaticResource Hint}" Foreground="{Binding StatusBrush}" Margin="0,6,0,0"/>
 
+                          <!-- Argumentos: se ven siempre que tengan algo (nunca se ejecuta nada que no se vea) -->
+                          <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowArgs, Converter={StaticResource BoolVis}}">
+                            <TextBlock Text="{local:T 'Argumentos (opcional)'}" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Text="{Binding Args, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}" FontSize="13"
+                                     ToolTip="{local:T 'Lo que se le pasa al programa al abrirlo. {ultimo} se reemplaza por el último archivo recordado.'}"/>
+                          </StackPanel>
+                          <Button HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource SubtleButton}" Content="{local:T '+ Argumentos'}"
+                                  Click="AddArgs_Click" Visibility="{Binding ShowAddArgs, Converter={StaticResource BoolVis}}"/>
+
                           <DockPanel Margin="0,12,0,0" Visibility="{Binding IsUrl, Converter={StaticResource BoolVis}}">
                             <StackPanel DockPanel.Dock="Left">
                               <TextBlock Text="{local:T 'Navegador'}" Style="{StaticResource FieldLabel}"/>
@@ -564,7 +573,7 @@
               <StackPanel>
                 <TextBlock Style="{StaticResource H3}" Text="{local:T 'Cerrar programas antes de empezar'}" Margin="0,0,0,4"/>
                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
-                           Text="{local:T 'Un nombre por línea, por ejemplo chrome.exe o discord.exe. Se cierran a la fuerza: se pierde lo que no esté guardado.'}"/>
+                           Text="{local:T 'Un nombre por línea, por ejemplo chrome.exe o discord.exe. Primero se les pide que se cierren; si en 3 segundos siguen abiertos, se cierran a la fuerza y se pierde lo que no esté guardado. Los programas de Windows (como explorer.exe) nunca se cierran.'}"/>
                 <TextBox Text="{Binding KillText, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" MinHeight="76"
                          VerticalContentAlignment="Top" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="13"/>
               </StackPanel>
@@ -668,7 +677,7 @@
                       <Border.Style>
                         <Style TargetType="Border">
                           <Style.Triggers>
-                            <DataTrigger Binding="{Binding Status}" Value="running">
+                            <DataTrigger Binding="{Binding Status}" Value="Running">
                               <DataTrigger.EnterActions>
                                 <BeginStoryboard x:Name="Pulse">
                                   <Storyboard>

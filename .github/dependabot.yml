@@ -1,0 +1,11 @@
+# Avisa (con un pull request) cuando hay versiones nuevas de las acciones de GitHub o de los paquetes de las pruebas.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: nuget
+    directory: /tests/Workspace.Tests
+    schedule:
+      interval: monthly

@@ -2,6 +2,47 @@
 
 Formato de versiones: cambio chico → `x.y.Z`, función nueva → `x.Y.0`, reescritura o cambio de formato de datos → `X.0.0`.
 
+## 2.2
+El formato de `workspaces.json` no cambia: la 2.2 lee y escribe el mismo archivo que la 2.1.
+
+**Tus datos, más protegidos**
+- Si `workspaces.json` está en uso un momento al arrancar (antivirus, OneDrive, inicio de Windows), ya no se reemplaza por el ejemplo: se reintenta y, si sigue sin poder leerse, la app avisa y no guarda nada hasta volver a abrirla.
+- Si el archivo de verdad está dañado, se guarda una copia con fecha (`workspaces.json.corrupto-AAAAMMDD-HHMMSS`), nunca encima de una anterior, y la app avisa dónde quedó.
+- Cada vez que se guarda queda una copia de la versión anterior (`workspaces.json.bak`), y el archivo se escribe de forma segura aunque se corte la luz.
+- Si el archivo lo guardó una versión más nueva de Workspace, se usa sin sobrescribirlo.
+- La carpeta de la versión anterior ya no se borra nunca: si tenía espacios distintos, se guarda dentro de `%APPDATA%\Workspace\version-anterior-…` y se avisa.
+- Si un espacio usa un monitor que hoy no está conectado (por ejemplo, la notebook sin el dock), conserva su elección y se muestra como «Pantalla no conectada». Los monitores se reconocen aunque cambie su orden al reiniciar, y la lista se actualiza al conectar o desconectar uno.
+
+**Seguridad**
+- Los argumentos de cada app vuelven a verse en el editor («+ Argumentos»): nunca se ejecuta nada que no se vea.
+- Al importar espacios se muestra todo lo que van a abrir y cerrar antes de agregarlos.
+- Los enlaces peligrosos (`file:`, `ms-msdt:`, `search-ms:`…) ya no se abren como «Juego / URI».
+- «Cerrar programas antes de empezar» nunca cierra programas de Windows (como `explorer.exe`) ni el antivirus.
+- Si Workspace se ejecuta como administrador, pregunta antes de activar un espacio y muestra lo que va a abrir. Ya no recomienda ejecutarlo como administrador.
+
+**Funciona mejor**
+- Los programas a cerrar primero reciben el pedido de cerrarse (como al tocar la X) y solo si en 3 segundos siguen abiertos se cierran a la fuerza.
+- Al cerrar un programa con sus procesos hijos, ya no se puede cerrar por error otro programa que heredó un número de proceso viejo.
+- Ya no acomoda ventanas de programas que ya estaban abiertos (por ejemplo, un chat que aparece justo en ese momento). Las apps de la Tienda, como la Calculadora, se siguen acomodando.
+- Los programas que abre Workspace ven los cambios de variables de entorno (por ejemplo, si instalas algo que se agrega al PATH) sin tener que reiniciar Workspace.
+- Las rutas se comprueban en segundo plano: una carpeta de red apagada ya no congela la ventana mientras escribes.
+- Activar desde la bandeja ya no rehace el menú mientras se está usando, y los atajos solo se vuelven a registrar cuando cambian.
+- Con la app en la bandeja, avisos como «ya hay un espacio activándose» aparecen como globo de la bandeja.
+- Los mensajes de error están siempre en el idioma de la app y sin textos técnicos.
+- Los errores quedan en un registro local (`%APPDATA%\Workspace\workspace.log`) para poder ver qué pasó. Nunca se envía a ningún lado.
+
+**Programa e instalador**
+- El programa pasa de 1,4 MB a 0,2 MB: ya no usa System.Text.Json (7 DLL que se cargaban desde memoria, algo que los antivirus miran con sospecha).
+- El inicio con Windows solo se escribe en el registro cuando cambia, no en cada arranque.
+- El instalador pide a la app que guarde y se cierre (ya no usa `taskkill`, que también cerraba cualquier otro programa llamado `Workspace.exe`).
+- Al actualizar se propone la carpeta donde ya estaba instalada, para no dejar dos copias.
+- El idioma del instalador se guarda en `HKCU\Software\Tadeuskk\Workspace` (la clave vieja sin autor podía ser de otro programa).
+- Junto a los archivos se genera `SHA256SUMS.txt` para comprobar que la descarga no fue modificada.
+
+**Para quien desarrolla**
+- 68 pruebas automáticas (`dotnet test`): datos, seguridad, atajos, posiciones, procesos, motor de activación y traducciones.
+- GitHub compila y prueba cada cambio; con una etiqueta de versión crea un borrador de Release.
+
 ## 2.1
 - Los espacios ahora se guardan en `%APPDATA%\Workspace`. Al abrir la app, los de la carpeta anterior se mueven solos; no se pierde nada.
 - El instalador instala en `...\Programs\Workspace` y, al actualizar, borra la carpeta del programa de la versión anterior (los espacios no se tocan).

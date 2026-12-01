@@ -31,9 +31,11 @@ Every time you sit down to study, code or play, do you go through the same ritua
 
 ## Truly lightweight
 
-Workspace is **1.4 MB** and uses about **40 MB of RAM** with the window open (and almost nothing while it sits in the tray). You don't need to install anything else: it runs on what Windows 10 and 11 already include.
+Workspace is **0.2 MB**, opens in about a third of a second and uses about **70 MB of memory** (private bytes, measured on Windows 11). While it sits in the tray, Windows moves what it doesn't use out of RAM, so Task Manager shows very little. You don't need to install anything else: it runs on what Windows 10 and 11 already include.
 
-It doesn't connect to the internet or collect any data either. Your workspaces stay on your PC, in `%APPDATA%\Workspace\workspaces.json`, and you can export them from Settings to move them to another computer.
+It doesn't connect to the internet or collect any data either. Your workspaces stay on your PC, in `%APPDATA%\Workspace\workspaces.json` (with a backup of the previous version in `workspaces.json.bak`), and you can export them from Settings to move them to another computer. If something goes wrong, the details are written to `workspace.log` in the same folder; it is never sent anywhere.
+
+> **Importing workspaces from someone else?** A workspace can open any program. Workspace shows you everything it will open and close before importing, so only import files from people you trust.
 
 ## Download
 
@@ -44,7 +46,9 @@ It doesn't connect to the internet or collect any data either. Your workspaces s
 | **`Workspace-Setup-x.y.exe`** | Installer. Lets you pick the language, adds a Start menu shortcut and can be uninstalled from *Settings → Apps*. |
 | **`Workspace-x.y.exe`** | Portable. A single file: double-click and you're done. |
 
-> The app isn't digitally signed, so Windows may show a SmartScreen warning. Click **More info → Run anyway**.
+> The app isn't digitally signed yet, so Windows may show a SmartScreen warning. Click **More info → Run anyway**. To check that your download wasn't modified, compare it with `SHA256SUMS.txt` from the same release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
+>
+> You don't need to run Workspace as administrator. If you do, it asks before activating a workspace, because everything it opens would also run as administrator.
 
 ## In 30 seconds
 
@@ -66,7 +70,7 @@ winget install JRSoftware.InnoSetup   # optional, only for the installer
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-The files end up in `dist\`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md) (in Spanish).
+The build runs the automated tests first (`dotnet test` runs them on their own). The files and their SHA-256 checksums end up in `dist\`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md) (in Spanish).
 
 ## Code signing policy
 

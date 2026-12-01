@@ -9,6 +9,9 @@ namespace Workspace
     public sealed class WindowInfo
     {
         public IntPtr Hwnd;
+        public uint Pid;
+        /// <summary>Hora de inicio del proceso dueño de la ventana (FILETIME, 0 si no se sabe).</summary>
+        public long ProcStart;
         public string Proc = "";
         public string Cls = "";
         public string Title = "";
@@ -16,8 +19,10 @@ namespace Workspace
 
     public sealed class MonitorInfo
     {
+        /// <summary>Identificador estable del monitor (ruta del dispositivo); si no se puede leer, el nombre GDI.</summary>
         public string Id;
-        public string Name;
+        /// <summary>Nombre GDI (\.\DISPLAY1): cambia entre reinicios, se usa solo para leer configuraciones viejas.</summary>
+        public string GdiName;
         public bool Primary;
         public int Width, Height;
         public Win32.RECT Work;
@@ -38,6 +43,19 @@ namespace Workspace
             public uint dwFlags;
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
         }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DISPLAY_DEVICE
+        {
+            public int cb;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+            public int StateFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string device, uint index, ref DISPLAY_DEVICE dd, uint flags);
 
         delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdc, ref RECT rect, IntPtr data);
@@ -70,14 +88,16 @@ namespace Workspace
         const uint SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
         const int DWMWA_EXTENDED_FRAME_BOUNDS = 9, DWMWA_CLOAKED = 14;
 
-        static readonly Dictionary<uint, string> procCache = new();
+        // Nombre de cada proceso. La clave incluye la hora de inicio: Windows reutiliza los números de proceso
+        // y, sin eso, tras días en la bandeja un número viejo devolvería el nombre de otro programa.
+        static readonly Dictionary<(uint Pid, long Start), string> procCache = new();
         static readonly object procLock = new();
 
-        static string ProcName(uint pid)
+        static string ProcName(uint pid, long start)
         {
             lock (procLock)
             {
-                if (procCache.TryGetValue(pid, out var cached)) return cached;
+                if (procCache.TryGetValue((pid, start), out var cached)) return cached;
             }
             string name = "";
             IntPtr h = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
@@ -94,7 +114,7 @@ namespace Workspace
             lock (procLock)
             {
                 if (procCache.Count > 1000) procCache.Clear();
-                procCache[pid] = name;
+                procCache[(pid, start)] = name;
             }
             return name;
         }
@@ -115,7 +135,8 @@ namespace Workspace
                 GetWindowText(h, title, title.Capacity);
                 var cls = new StringBuilder(256);
                 GetClassName(h, cls, cls.Capacity);
-                list.Add(new WindowInfo { Hwnd = h, Proc = ProcName(pid), Cls = cls.ToString(), Title = title.ToString() });
+                long start = Processes.StartTime(pid);
+                list.Add(new WindowInfo { Hwnd = h, Pid = pid, ProcStart = start, Proc = ProcName(pid, start), Cls = cls.ToString(), Title = title.ToString() });
                 return true;
             };
             EnumWindows(cb, IntPtr.Zero);
@@ -147,6 +168,18 @@ namespace Workspace
             return "";
         }
 
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+        /// <summary>Rectángulo de la ventana, incluido el borde invisible.</summary>
+        public static bool WindowRect(IntPtr h, out RECT r) => GetWindowRect(h, out r);
+
+        /// <summary>Área útil (sin la barra de tareas) del monitor donde está la ventana.</summary>
+        public static RECT? WorkAreaOf(IntPtr hwnd)
+        {
+            var mi = new MONITORINFOEX { cbSize = Marshal.SizeOf<MONITORINFOEX>() };
+            return GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */), ref mi) ? mi.rcWork : (RECT?)null;
+        }
+
         /// <summary>Rectángulo visible real de la ventana (sin el borde invisible).</summary>
         public static RECT VisibleRect(IntPtr h)
         {
@@ -164,7 +197,8 @@ namespace Workspace
                 {
                     res.Add(new MonitorInfo
                     {
-                        Id = mi.szDevice,
+                        Id = DevicePath(mi.szDevice) ?? mi.szDevice,
+                        GdiName = mi.szDevice,
                         Primary = (mi.dwFlags & 1) != 0,
                         Width = mi.rcMonitor.Right - mi.rcMonitor.Left,
                         Height = mi.rcMonitor.Bottom - mi.rcMonitor.Top,
@@ -175,17 +209,38 @@ namespace Workspace
             };
             EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, cb, IntPtr.Zero);
             GC.KeepAlive(cb);
-            for (int i = 0; i < res.Count; i++) res[i].Name = $"Pantalla {i + 1}{(res[i].Primary ? " (principal)" : "")}";
             return res;
         }
 
-        public static MonitorInfo PickMonitor(string id)
+        /// <summary>
+        /// Ruta del dispositivo del monitor (por ejemplo \?\DISPLAY#GSM5B7F#...). A diferencia de \.\DISPLAY2,
+        /// no cambia al reiniciar ni al conectar los monitores en otro orden.
+        /// </summary>
+        static string DevicePath(string gdiName)
         {
-            var all = Monitors();
-            return all.FirstOrDefault(m => m.Id == id)
+            try
+            {
+                var dd = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
+                for (uint i = 0; EnumDisplayDevices(gdiName, i, ref dd, 1 /* EDD_GET_DEVICE_INTERFACE_NAME */); i++)
+                {
+                    if ((dd.StateFlags & 1) != 0 && !string.IsNullOrEmpty(dd.DeviceID)) return dd.DeviceID; // DISPLAY_DEVICE_ACTIVE
+                    dd = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>Monitor guardado en el espacio; si no está conectado, el principal.</summary>
+        public static MonitorInfo PickMonitor(string id) => PickMonitor(id, Monitors());
+
+        public static MonitorInfo PickMonitor(string id, List<MonitorInfo> all)
+        {
+            return all.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase))
+                ?? all.FirstOrDefault(m => string.Equals(m.GdiName, id, StringComparison.OrdinalIgnoreCase)) // configuraciones viejas
                 ?? all.FirstOrDefault(m => m.Primary)
                 ?? all.FirstOrDefault()
-                ?? new MonitorInfo { Id = "primary", Name = "Pantalla", Width = 1920, Height = 1080, Work = new RECT { Right = 1920, Bottom = 1040 } };
+                ?? new MonitorInfo { Id = "primary", Width = 1920, Height = 1080, Work = new RECT { Right = 1920, Bottom = 1040 } };
         }
     }
 }

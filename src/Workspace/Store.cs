@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace Workspace
@@ -12,86 +12,191 @@ namespace Workspace
     /// <summary>
     /// Guarda y carga los espacios en %APPDATA%\Workspace\workspaces.json.
     /// El formato es el mismo de siempre, así que los espacios de versiones anteriores se conservan.
+    /// Reglas de seguridad: nunca se pisa el archivo del usuario sin dejar una copia, y si no se puede leer
+    /// por un problema pasajero (archivo en uso, sin permiso) NO se reemplaza por los ejemplos.
     /// </summary>
     public static class Store
     {
-        static string AppDataDir => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        public static string Dir => System.IO.Path.Combine(AppDataDir, "Workspace");
-        public static string FilePath => System.IO.Path.Combine(Dir, "workspaces.json");
-        // Carpeta que usaban las versiones anteriores (cuando el programa tenía otro nombre).
-        static string OldDir => System.IO.Path.Combine(AppDataDir, "Workspace" + " Launcher");
+        /// <summary>Versión del formato de workspaces.json que escribe esta app.</summary>
+        public const int CurrentVersion = 3;
 
-        /// <summary>Si quedaron los espacios en la carpeta vieja, se mueven a la nueva (sin borrar nada).</summary>
-        static void MoveOldFolder()
+        static string dirOverride;
+        static string AppDataDir => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        public static string Dir => dirOverride ?? Path.Combine(AppDataDir, "Workspace");
+        public static string FilePath => Path.Combine(Dir, "workspaces.json");
+        public static string BackupPath => FilePath + ".bak";
+        // Carpeta que usaban las versiones anteriores (cuando el programa tenía otro nombre).
+        static string OldDir => dirOverride != null ? Path.Combine(dirOverride, "..", "Workspace" + " Launcher") : Path.Combine(AppDataDir, "Workspace" + " Launcher");
+
+        /// <summary>
+        /// true si no se debe escribir el archivo: no se pudo leer (en uso o sin permiso) o lo escribió una versión más nueva.
+        /// Así nunca se pierden datos por guardar encima.
+        /// </summary>
+        public static bool ReadOnly { get; private set; }
+
+        /// <summary>Solo para pruebas: usar otra carpeta en lugar de %APPDATA%\Workspace.</summary>
+        public static void UseDirectory(string dir) { dirOverride = dir; ReadOnly = false; }
+
+        // ---------------- Migración de la carpeta anterior ----------------
+
+        /// <summary>
+        /// Si quedaron los espacios en la carpeta vieja, se pasan a la nueva sin borrar nada:
+        /// lo que falta se copia y la carpeta vieja completa se guarda dentro de la nueva como «version-anterior-fecha».
+        /// Devuelve un aviso si la carpeta vieja tenía espacios distintos a los actuales.
+        /// </summary>
+        static string MoveOldFolder()
         {
             try
             {
-                if (!Directory.Exists(OldDir)) return;
-                if (!Directory.Exists(Dir)) { Directory.Move(OldDir, Dir); return; }
-                // La carpeta nueva ya existe: se copian los archivos que falten y se quita la vieja solo si quedó todo copiado.
-                foreach (var f in Directory.GetFiles(OldDir))
+                var old = Path.GetFullPath(OldDir);
+                if (!Directory.Exists(old)) return null;
+                if (!Directory.Exists(Dir)) { Directory.Move(old, Dir); Log.Info("Store", "Carpeta anterior movida a la nueva."); return null; }
+
+                string warning = null;
+                foreach (var f in Directory.GetFiles(old))
                 {
-                    var dest = System.IO.Path.Combine(Dir, System.IO.Path.GetFileName(f));
+                    var dest = Path.Combine(Dir, Path.GetFileName(f));
                     if (!File.Exists(dest)) File.Copy(f, dest);
+                    else if (string.Equals(Path.GetFileName(f), "workspaces.json", StringComparison.OrdinalIgnoreCase) && !SameContent(f, dest))
+                        warning = "differs";
                 }
-                if (Directory.GetFiles(OldDir).All(f => File.Exists(System.IO.Path.Combine(Dir, System.IO.Path.GetFileName(f)))))
-                    Directory.Delete(OldDir, true);
+                var keep = Path.Combine(Dir, "version-anterior-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+                Directory.Move(old, keep);
+                Log.Info("Store", "Carpeta anterior guardada en " + keep);
+                return warning == null ? null : Loc.F("Había espacios de una versión anterior distintos a los actuales. No se borró nada: están en {0}", keep);
             }
-            catch { } // si algo falla, la carpeta vieja queda intacta y se intenta de nuevo la próxima vez
+            catch (Exception e)
+            {
+                Log.Error("Store.MoveOldFolder", e); // la carpeta vieja queda intacta y se intenta de nuevo la próxima vez
+                return null;
+            }
         }
 
-        static readonly JsonSerializerOptions Options = new()
+        static bool SameContent(string a, string b)
         {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            WriteIndented = true,
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-            NumberHandling = JsonNumberHandling.AllowReadingFromString,
-            ReadCommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true,
-        };
+            try { return File.ReadAllText(a) == File.ReadAllText(b); }
+            catch { return false; }
+        }
 
-        public static AppData Load()
+        // ---------------- Cargar y guardar ----------------
+
+        /// <summary>
+        /// Carga los espacios. Si algo salió mal, <paramref name="warning"/> trae el mensaje para mostrarle al usuario.
+        /// </summary>
+        public static AppData Load(out string warning)
         {
-            MoveOldFolder();
-            if (File.Exists(FilePath))
+            ReadOnly = false;
+            warning = MoveOldFolder();
+            if (!File.Exists(FilePath)) return SaveDefaults();
+
+            string text = null;
+            Exception readError = null;
+            for (int attempt = 0; attempt < 5; attempt++)
             {
-                try
+                try { text = File.ReadAllText(FilePath, Encoding.UTF8); readError = null; break; }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    var data = JsonSerializer.Deserialize<AppData>(File.ReadAllText(FilePath), Options);
-                    if (data?.Profiles == null) throw new InvalidDataException("Formato desconocido");
-                    Normalize(data);
-                    return data;
-                }
-                catch
-                {
-                    // Se guarda una copia del archivo dañado para no perder nada y se empieza con los ejemplos.
-                    try { File.Copy(FilePath, FilePath + ".corrupto", true); } catch { }
+                    readError = e;
+                    Thread.Sleep(200); // antivirus, OneDrive o el arranque de Windows pueden bloquearlo un momento
                 }
             }
+            if (readError != null)
+            {
+                // No se pudo leer, pero el archivo puede estar perfecto: no se toca.
+                Log.Error("Store.Load (lectura)", readError);
+                ReadOnly = true;
+                warning = Loc.T("No se pudieron leer tus espacios porque el archivo está en uso o sin permiso. Para no perder nada, no se guardarán cambios hasta que cierres y vuelvas a abrir Workspace.");
+                var empty = new AppData();
+                Normalize(empty);
+                return empty;
+            }
+
+            try
+            {
+                var data = FromJson(text);
+                if (data.Version > CurrentVersion)
+                {
+                    ReadOnly = true;
+                    warning = Loc.T("Tus espacios los guardó una versión más nueva de Workspace. Se pueden usar, pero no se guardarán cambios para no estropear el archivo. Instala la última versión.");
+                }
+                Normalize(data);
+                return data;
+            }
+            catch (Exception e)
+            {
+                // El archivo de verdad está dañado: se guarda una copia con fecha (nunca se pisa una anterior) y se empieza de nuevo.
+                Log.Error("Store.Load (formato)", e);
+                var copy = FilePath + ".corrupto-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                try { File.Copy(FilePath, copy, false); }
+                catch (Exception ce)
+                {
+                    Log.Error("Store.Load (copia)", ce);
+                    ReadOnly = true; // sin copia no se pisa el original
+                    warning = Loc.T("Tus espacios no se pudieron leer y tampoco se pudo hacer una copia. No se guardarán cambios para no perder nada.");
+                    var empty = new AppData();
+                    Normalize(empty);
+                    return empty;
+                }
+                var def = SaveDefaults();
+                warning = Loc.F("Tus espacios no se pudieron leer (el archivo está dañado). Se guardó una copia en {0} y se empezó con un ejemplo.", copy);
+                return def;
+            }
+        }
+
+        static AppData SaveDefaults()
+        {
             var def = Defaults();
             Normalize(def);
-            try { Save(def); } catch { }
+            try { Save(def); } catch (Exception e) { Log.Error("Store.SaveDefaults", e); }
             return def;
         }
 
         public static void Save(AppData data)
         {
+            if (ReadOnly) return;
             Directory.CreateDirectory(Dir);
-            data.Version = 3;
+            data.Version = CurrentVersion;
             var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(data, Options));
-            Compat.MoveOverwrite(tmp, FilePath);
+            WriteDurable(tmp, ToJson(data));
+            if (File.Exists(FilePath))
+            {
+                try { File.Replace(tmp, FilePath, BackupPath, true); }
+                catch (Exception e) when (e is IOException || e is PlatformNotSupportedException || e is UnauthorizedAccessException)
+                {
+                    // Algunos discos (red, FAT) no permiten Replace: se hace a mano, siempre dejando la copia .bak.
+                    Log.Warn("Store.Save", "File.Replace falló, se usa copia manual: " + e.Message);
+                    File.Copy(FilePath, BackupPath, true);
+                    File.Copy(tmp, FilePath, true);
+                    File.Delete(tmp);
+                }
+            }
+            else File.Move(tmp, FilePath);
+        }
+
+        /// <summary>Escribe el archivo y espera a que llegue al disco (si se corta la luz no queda un archivo vacío).</summary>
+        static void WriteDurable(string path, string text)
+        {
+            using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            using (var w = new StreamWriter(fs, new UTF8Encoding(false)))
+            {
+                w.Write(text);
+                w.Flush();
+                fs.Flush(true);
+            }
         }
 
         /// <summary>Texto JSON de un espacio (sirve para copiarlo y para saber si cambió).</summary>
-        public static string Serialize(Profile p) => JsonSerializer.Serialize(p, Options);
+        public static string Serialize(Profile p)
+        {
+            var w = new Json.Writer();
+            WriteProfile(w, p);
+            return w.ToString();
+        }
 
         /// <summary>Copia independiente de un espacio: el editor trabaja sobre la copia hasta «Guardar cambios».</summary>
         public static Profile Clone(Profile p)
         {
-            var copy = JsonSerializer.Deserialize<Profile>(Serialize(p), Options);
-            copy.Kill ??= new List<string>();
+            var copy = ReadProfile((Dictionary<string, object>)Json.Parse(Serialize(p)));
             copy.Attach();
             return copy;
         }
@@ -99,15 +204,17 @@ namespace Workspace
         /// <summary>Guarda una copia de seguridad de todos los espacios en el archivo elegido.</summary>
         public static void Export(AppData data, string path)
         {
-            data.Version = 3;
-            File.WriteAllText(path, JsonSerializer.Serialize(data, Options));
+            data.Version = CurrentVersion;
+            WriteDurable(path, ToJson(data));
         }
 
         /// <summary>Lee los espacios de una copia de seguridad (también sirve un workspaces.json de cualquier versión).</summary>
         public static List<Profile> ReadProfiles(string path)
         {
-            var data = JsonSerializer.Deserialize<AppData>(File.ReadAllText(path), Options);
-            if (data?.Profiles == null) throw new InvalidDataException(Loc.T("El archivo no tiene espacios de Workspace."));
+            AppData data;
+            try { data = FromJson(File.ReadAllText(path, Encoding.UTF8)); }
+            catch (Json.ParseException) { throw new InvalidDataException(Loc.T("El archivo no tiene espacios de Workspace.")); }
+            catch (InvalidDataException) { throw new InvalidDataException(Loc.T("El archivo no tiene espacios de Workspace.")); }
             Normalize(data);
             return data.Profiles.ToList();
         }
@@ -122,14 +229,130 @@ namespace Workspace
             }
         }
 
+        // ---------------- JSON ↔ objetos ----------------
+
+        public static string ToJson(AppData d)
+        {
+            var w = new Json.Writer();
+            w.BeginObject();
+            w.Prop("version", d.Version);
+            w.Name("settings").BeginObject()
+                .Prop("theme", d.Settings.Theme)
+                .Prop("language", d.Settings.Language)
+                .Prop("autostart", d.Settings.Autostart)
+                .Prop("closeToTray", d.Settings.CloseToTray)
+                .Prop("notifications", d.Settings.Notifications)
+                .EndObject();
+            w.Name("profiles").BeginArray();
+            foreach (var p in d.Profiles) WriteProfile(w, p);
+            w.EndArray();
+            w.EndObject();
+            return w.ToString();
+        }
+
+        static void WriteProfile(Json.Writer w, Profile p)
+        {
+            w.BeginObject()
+                .Prop("id", p.Id)
+                .Prop("name", p.Name)
+                .Prop("icon", p.Icon)
+                .Prop("color", p.Color)
+                .Prop("shortcut", p.Shortcut)
+                .Prop("monitor", p.Monitor)
+                .Prop("timeout", p.Timeout);
+            if (p.LastActivated is long last) w.Prop("lastActivated", last);
+            w.Name("kill").BeginArray();
+            foreach (var k in p.Kill ?? new List<string>()) w.Value(k);
+            w.EndArray();
+            w.Name("items").BeginArray();
+            foreach (var i in p.Items)
+            {
+                w.BeginObject()
+                    .Prop("id", i.Id)
+                    .Prop("enabled", i.Enabled)
+                    .Prop("type", i.Type)
+                    .Prop("label", i.Label)
+                    .Prop("path", i.Path)
+                    .Prop("args", i.Args)
+                    .Prop("layout", i.Layout)
+                    .Prop("browser", i.Browser)
+                    .Prop("remember", i.Remember)
+                    .Prop("exts", i.Exts)
+                    .Prop("fallback", i.Fallback)
+                    .PropIfNotNull("lastFile", i.LastFile)
+                    .EndObject();
+            }
+            w.EndArray();
+            w.EndObject();
+        }
+
+        public static AppData FromJson(string text)
+        {
+            if (!(Json.Parse(text) is Dictionary<string, object> root) || !(root.Arr("profiles") is List<object> profiles))
+                throw new InvalidDataException("Formato desconocido");
+            var d = new AppData { Version = (int)(root.Num("version") ?? CurrentVersion) };
+            var s = root.Obj("settings");
+            if (s != null)
+            {
+                var st = d.Settings;
+                if (s.Has("theme")) st.Theme = s.Str("theme");
+                if (s.Has("language")) st.Language = s.Str("language");
+                if (s.Bool("autostart") is bool a) st.Autostart = a;
+                if (s.Bool("closeToTray") is bool c) st.CloseToTray = c;
+                if (s.Bool("notifications") is bool n) st.Notifications = n;
+            }
+            foreach (var entry in profiles)
+            {
+                if (entry is Dictionary<string, object> po) d.Profiles.Add(ReadProfile(po)); // las entradas vacías o raras se ignoran
+            }
+            return d;
+        }
+
+        static Profile ReadProfile(Dictionary<string, object> o)
+        {
+            var p = new Profile();
+            if (o.Has("id")) p.Id = o.Str("id");
+            if (o.Has("name")) p.Name = o.Str("name");
+            if (o.Has("icon")) p.Icon = o.Str("icon");
+            if (o.Has("color")) p.Color = o.Str("color");
+            if (o.Has("shortcut")) p.Shortcut = o.Str("shortcut");
+            if (o.Has("monitor")) p.Monitor = o.Str("monitor");
+            if (o.Num("timeout") is double t) p.Timeout = (int)t;
+            if (o.Num("lastActivated") is double la) p.LastActivated = (long)la;
+            p.Kill = (o.Arr("kill") ?? new List<object>()).OfType<string>().ToList();
+            var items = new ObservableCollection<WorkspaceItem>();
+            foreach (var entry in o.Arr("items") ?? new List<object>())
+            {
+                if (!(entry is Dictionary<string, object> io)) continue;
+                var i = new WorkspaceItem();
+                if (io.Has("id")) i.Id = io.Str("id");
+                if (io.Bool("enabled") is bool en) i.Enabled = en;
+                if (io.Has("type")) i.Type = io.Str("type");
+                if (io.Has("label")) i.Label = io.Str("label");
+                if (io.Has("path")) i.Path = io.Str("path");
+                if (io.Has("args")) i.Args = io.Str("args");
+                if (io.Has("layout")) i.Layout = io.Str("layout");
+                if (io.Has("browser")) i.Browser = io.Str("browser");
+                if (io.Bool("remember") is bool r) i.Remember = r;
+                if (io.Has("exts")) i.Exts = io.Str("exts");
+                if (io.Has("fallback")) i.Fallback = io.Str("fallback");
+                if (io.Has("lastFile")) i.LastFile = io.Str("lastFile");
+                items.Add(i);
+            }
+            p.Items = items;
+            return p;
+        }
+
+        // ---------------- Espacio de ejemplo ----------------
+
         static AppData Defaults()
         {
             var d = new AppData();
             // Lo que ve una persona la primera vez que abre la app (si ya tiene workspaces.json, no se usa).
             // Un solo ejemplo con cosas que trae cualquier Windows, fácil de cambiar o borrar.
             d.Profiles.Add(Make(Loc.T("Mi primer espacio"), "📝", "#4cc2ff", "Ctrl+Alt+1", new List<string>(),
-                new WorkspaceItem { Type = "folder", Label = Loc.T("Documentos"), Path = @"%USERPROFILE%\Documents", Layout = "left" },
-                new WorkspaceItem { Type = "app", Label = Loc.T("Bloc de notas"), Path = "notepad.exe", Layout = "right" }));
+                new WorkspaceItem { Type = ItemTypes.Folder, Label = Loc.T("Documentos"), Path = @"%USERPROFILE%\Documents", Layout = "left" },
+                new WorkspaceItem { Type = ItemTypes.App, Label = Loc.T("Bloc de notas"), Path = "notepad.exe", Layout = "right" }));
             return d;
         }
 
@@ -148,12 +371,21 @@ namespace Workspace
         const string ValueName = "Workspace";
         const string OldValueName = "Workspace" + " Launcher"; // nombre que usaban las versiones anteriores
 
+        /// <summary>
+        /// Activa o desactiva el inicio con Windows. Solo escribe en el registro si hace falta:
+        /// reescribir la clave Run en cada arranque es algo que los antivirus miran con sospecha.
+        /// </summary>
         public static void Apply(bool on)
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, true) ?? Registry.CurrentUser.CreateSubKey(RunKey);
-            key.DeleteValue(OldValueName, false);
-            if (on) key.SetValue(ValueName, $"\"{Compat.ExePath}\" --hidden");
-            else key.DeleteValue(ValueName, false);
+            if (key.GetValue(OldValueName) != null) key.DeleteValue(OldValueName, false);
+            var expected = $"\"{Compat.ExePath}\" --hidden";
+            if (on)
+            {
+                if (!string.Equals(key.GetValue(ValueName) as string, expected, StringComparison.OrdinalIgnoreCase))
+                    key.SetValue(ValueName, expected);
+            }
+            else if (key.GetValue(ValueName) != null) key.DeleteValue(ValueName, false);
         }
     }
 }

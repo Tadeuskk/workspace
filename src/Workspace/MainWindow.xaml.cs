@@ -21,7 +21,8 @@ namespace Workspace
             InitializeComponent();
             this.vm = vm;
             DataContext = vm;
-            vm.Saved += RegisterHotkeys;
+            vm.ProfilesChanged += RegisterHotkeys;
+            vm.ConfirmElevated = ConfirmElevated;
             vm.PropertyChanged += (s, e) =>
             {
                 if (e.PropertyName == nameof(MainVM.Editing)) { EditorScroll.ScrollToTop(); GridScroll.ScrollToTop(); }
@@ -38,6 +39,7 @@ namespace Workspace
             int round = 2;
             Win32.DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int)); // DWMWA_WINDOW_CORNER_PREFERENCE: esquinas redondeadas (Windows 11)
             hotkeys = new HotkeyManager(hwnd);
+            HwndSource.FromHwnd(hwnd)?.AddHook(SettingsHook);
             RegisterHotkeys();
             UpdateChrome();
         }
@@ -68,26 +70,29 @@ namespace Workspace
         {
             var hwnd = new WindowInteropHelper(this).Handle;
             if (hwnd == IntPtr.Zero || WindowState != WindowState.Maximized) return;
-            var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
-            if (!GetWindowRect(hwnd, out Win32.RECT rc) || !GetMonitorInfo(MonitorFromWindow(hwnd, 2 /* el más cercano */), ref info)) return;
+            if (!Win32.WindowRect(hwnd, out Win32.RECT rc) || !(Win32.WorkAreaOf(hwnd) is Win32.RECT work)) return;
             var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
-            double l = Math.Max(0, info.Work.Left - rc.Left) / dpi.DpiScaleX;
-            double t = Math.Max(0, info.Work.Top - rc.Top) / dpi.DpiScaleY;
-            double r = Math.Max(0, rc.Right - info.Work.Right) / dpi.DpiScaleX;
-            double b = Math.Max(0, rc.Bottom - info.Work.Bottom) / dpi.DpiScaleY;
+            double l = Math.Max(0, work.Left - rc.Left) / dpi.DpiScaleX;
+            double t = Math.Max(0, work.Top - rc.Top) / dpi.DpiScaleY;
+            double r = Math.Max(0, rc.Right - work.Right) / dpi.DpiScaleX;
+            double b = Math.Max(0, rc.Bottom - work.Bottom) / dpi.DpiScaleY;
             RootPanel.Margin = new Thickness(l, t, r, b);
         }
 
-        void ToggleTheme_Click(object sender, RoutedEventArgs e) => vm.ToggleTheme();
+        /// <summary>Windows avisa que cambiaron las variables de entorno (por ejemplo, al instalar un programa que agrega algo al PATH).</summary>
+        IntPtr SettingsHook(IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            const int WM_SETTINGCHANGE = 0x001A;
+            if (msg == WM_SETTINGCHANGE && lParam != IntPtr.Zero && Marshal.PtrToStringUni(lParam) == "Environment")
+                System.Threading.Tasks.Task.Run(() => Env.Refresh());
+            return IntPtr.Zero;
+        }
+
+        void ToggleTheme_Click(object sender, RoutedEventArgs e) => vm.Settings.ToggleTheme();
         void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
         void Maximize_Click(object sender, RoutedEventArgs e) =>
             WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         void Close_Click(object sender, RoutedEventArgs e) => Close();
-
-        [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int Size; public Win32.RECT Monitor, Work; public uint Flags; }
-        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
-        [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
-        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Win32.RECT rect);
 
         public void Dispose() => hotkeys?.Clear();
 
@@ -119,7 +124,7 @@ namespace Workspace
             if (!App.Quitting)
             {
                 e.Cancel = true;
-                if (!vm.CloseToTray)
+                if (!vm.Settings.CloseToTray)
                 {
                     if (ConfirmLeaveEditor()) ((App)Application.Current).Quit();
                     return;
@@ -249,7 +254,7 @@ namespace Workspace
                 vm.ExportProfiles(dlg.FileName);
                 vm.ShowToast(Loc.T("Copia de seguridad guardada."));
             }
-            catch (Exception ex) { vm.ShowToast(Loc.T("No se pudo guardar la copia: ") + ex.Message); }
+            catch (Exception ex) { Log.Error("Export", ex); vm.ShowToast(Loc.T("No se pudo guardar la copia: ") + Launch.Friendly(ex)); }
         }
 
         void Import_Click(object sender, RoutedEventArgs e)
@@ -262,10 +267,17 @@ namespace Workspace
             if (dlg.ShowDialog(this) != true) return;
             try
             {
-                int n = vm.ImportProfiles(dlg.FileName);
+                var (list, summary) = vm.PreviewImport(dlg.FileName);
+                if (list.Count == 0) { vm.ShowToast(Loc.T("El archivo no tiene espacios de Workspace.")); return; }
+                // Un archivo de otra persona puede abrir cualquier programa: se muestra todo antes de agregarlo.
+                var answer = MessageBox.Show(this,
+                    Loc.T("Revisa lo que van a abrir y cerrar estos espacios. Importa solo archivos de personas en las que confíes.") + "\n\n" + summary,
+                    Loc.T("¿Importar estos espacios?"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                if (answer != MessageBoxResult.Yes) return;
+                int n = vm.AddImported(list);
                 vm.ShowToast(n == 1 ? Loc.T("Se agregó 1 espacio.") : Loc.F("Se agregaron {0} espacios.", n));
             }
-            catch (Exception ex) { vm.ShowToast(Loc.T("No se pudo importar: ") + ex.Message); }
+            catch (Exception ex) { Log.Error("Import", ex); vm.ShowToast(Loc.T("No se pudo importar: ") + (ex is System.IO.InvalidDataException ? ex.Message : Launch.Friendly(ex))); }
         }
 
         void Quit_Click(object sender, RoutedEventArgs e) => ((App)Application.Current).Quit();
@@ -274,14 +286,14 @@ namespace Workspace
         {
             if (!((sender as FrameworkElement)?.Tag is string url)) return;
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
-            catch (Exception ex) { vm.ShowToast(Loc.T("No se pudo abrir el enlace: ") + ex.Message); }
+            catch (Exception ex) { Log.Error("Link", ex); vm.ShowToast(Loc.T("No se pudo abrir el enlace: ") + Launch.Friendly(ex)); }
         }
 
         void AddItem_Click(object sender, RoutedEventArgs e)
         {
             var p = vm.Editing;
             if (p == null) return;
-            var item = new WorkspaceItem { Type = "app", Layout = "left" };
+            var item = new WorkspaceItem { Type = ItemTypes.App, Layout = "left" };
             p.Items.Add(item);
             item.Revalidate();
         }
@@ -306,7 +318,7 @@ namespace Workspace
         void Browse_Click(object sender, RoutedEventArgs e)
         {
             if (!(Ctx<WorkspaceItem>(sender) is WorkspaceItem it)) return;
-            if (it.Type == "folder")
+            if (it.Type == ItemTypes.Folder)
             {
                 var folder = Compat.PickFolder(new WindowInteropHelper(this).Handle, Loc.T("Elige una carpeta"));
                 if (folder != null)
@@ -368,6 +380,23 @@ namespace Workspace
                 menu.Items.Add(mi);
             }
             menu.IsOpen = true;
+        }
+
+        void AddArgs_Click(object sender, RoutedEventArgs e)
+        {
+            if (Ctx<WorkspaceItem>(sender) is WorkspaceItem it) it.ArgsOpen = true;
+        }
+
+        /// <summary>Workspace se está ejecutando como administrador: se pregunta antes de abrir nada, mostrando qué se va a abrir.</summary>
+        bool ConfirmElevated(Profile p)
+        {
+            var text = Loc.T("Workspace se está ejecutando como administrador: todo lo que abra también tendrá permisos de administrador. No hace falta para usarlo; es mejor abrirlo normalmente.")
+                + "\n\n" + ProfileReview.Describe(new[] { p }) + "\n\n" + Loc.T("¿Activar de todos modos?");
+            var owner = IsVisible ? this : null;
+            var answer = owner != null
+                ? MessageBox.Show(owner, text, "Workspace", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)
+                : MessageBox.Show(text, "Workspace", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            return answer == MessageBoxResult.Yes;
         }
 
         void Forget_Click(object sender, RoutedEventArgs e)

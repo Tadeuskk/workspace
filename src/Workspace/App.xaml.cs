@@ -1,49 +1,27 @@
 using System;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 
 namespace Workspace
 {
     public partial class App : Application
     {
-        const string MutexName = @"Local\Workspace.Instance";
-        const string ShowEventName = @"Local\Workspace.Show";
+        // "Workspace" es un nombre muy común: se agrega el AppId del instalador para no chocar con otros programas.
+        const string Id = "Workspace-6E1F2B7C-3A4D-4C8E-9F21-7B5D0A9C3E14";
+        const string MutexName = @"Local\" + Id + ".Instance";
+        const string ShowEventName = @"Local\" + Id + ".Show";
+        /// <summary>El instalador y el desinstalador activan este evento para que la app guarde y se cierre sola (sin taskkill).</summary>
+        const string QuitEventName = @"Local\" + Id + ".Quit";
 
         Mutex mutex;
-        EventWaitHandle showEvent;
+        EventWaitHandle showEvent, quitEvent;
         System.Windows.Forms.NotifyIcon tray;
         MainWindow main;
         MainVM vm;
 
         public static bool Quitting { get; private set; }
-
-        // Las DLL de las que depende el programa (System.Text.Json y compañía) van dentro del .exe
-        // como recursos "lib.<nombre>.dll". Cuando .NET las pide, se cargan desde ahí: así se distribuye un único archivo.
-        static readonly System.Collections.Generic.Dictionary<string, System.Reflection.Assembly> Embedded =
-            new System.Collections.Generic.Dictionary<string, System.Reflection.Assembly>(StringComparer.OrdinalIgnoreCase);
-
-        static App()
-        {
-            AppDomain.CurrentDomain.AssemblyResolve += (s, args) =>
-            {
-                var name = new System.Reflection.AssemblyName(args.Name).Name;
-                lock (Embedded)
-                {
-                    if (Embedded.TryGetValue(name, out var loaded)) return loaded;
-                    using (var stream = typeof(App).Assembly.GetManifestResourceStream("lib." + name + ".dll"))
-                    {
-                        if (stream == null) return null;
-                        var bytes = new byte[stream.Length];
-                        int read = 0;
-                        while (read < bytes.Length) read += stream.Read(bytes, read, bytes.Length - read);
-                        var asm = System.Reflection.Assembly.Load(bytes);
-                        Embedded[name] = asm;
-                        return asm;
-                    }
-                }
-            };
-        }
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -52,46 +30,70 @@ namespace Workspace
             // (no se cargan los controladores de Direct3D).
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
+            // Errores que no se atraparon en ningún lado: quedan en workspace.log.
+            AppDomain.CurrentDomain.UnhandledException += (s, a) => Log.Error("AppDomain.UnhandledException", a.ExceptionObject as Exception);
+            TaskScheduler.UnobservedTaskException += (s, a) => { Log.Error("TaskScheduler.UnobservedTaskException", a.Exception); a.SetObserved(); };
+            DispatcherUnhandledException += (s, ex) =>
+            {
+                Log.Error("DispatcherUnhandledException", ex.Exception);
+                MessageBox.Show(Loc.T("Ocurrió un error inesperado:") + "\n\n" + Launch.Friendly(ex.Exception), "Workspace",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                ex.Handled = true;
+            };
+
+#if DEBUG
+            // Solo al desarrollar: WORKSPACE_DATA_DIR usa otra carpeta de datos, para probar sin tocar los espacios reales.
+            // (No existe en la versión que se distribuye.)
+            var devDir = Environment.GetEnvironmentVariable("WORKSPACE_DATA_DIR");
+            if (!string.IsNullOrEmpty(devDir)) Store.UseDirectory(devDir);
+#endif
+
             // Una sola instancia: si ya está abierta, se le pide que se muestre.
             mutex = new Mutex(true, MutexName, out bool created);
             if (!created)
             {
-                try { EventWaitHandle.OpenExisting(ShowEventName).Set(); } catch { }
+                try { using (var ev = EventWaitHandle.OpenExisting(ShowEventName)) ev.Set(); } catch { }
+                mutex.Dispose();
+                mutex = null;
                 Shutdown();
                 return;
             }
             showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+            quitEvent = new EventWaitHandle(false, EventResetMode.ManualReset, QuitEventName);
             var listener = new Thread(() =>
             {
+                var handles = new WaitHandle[] { showEvent, quitEvent };
                 while (true)
                 {
-                    showEvent.WaitOne();
+                    int which = WaitHandle.WaitAny(handles);
                     if (Quitting) return;
+                    if (which == 1) { Dispatcher.BeginInvoke(new Action(() => Quit(force: true))); return; }
                     Dispatcher.BeginInvoke(new Action(ShowMain));
                 }
             }) { IsBackground = true, Name = "ShowListener" };
             listener.Start();
 
-            DispatcherUnhandledException += (s, ex) =>
-            {
-                MessageBox.Show(Loc.T("Ocurrió un error inesperado:") + "\n\n" + ex.Exception.Message, "Workspace",
-                    MessageBoxButton.OK, MessageBoxImage.Error);
-                ex.Handled = true;
-            };
-
-            // Idioma inicial (el del instalador o el de Windows), por si hay que crear los espacios de ejemplo.
+            // Idioma inicial (el del instalador o el de Windows), por si hay que crear el espacio de ejemplo.
             Loc.SetLanguage(Loc.Resolve(""));
             vm = new MainVM();
             main = new MainWindow(vm);
             main.Init();
             CreateTray();
-            vm.Saved += RebuildTrayMenu;
+            vm.ProfilesChanged += () => Dispatcher.BeginInvoke(new Action(RebuildTrayMenu), System.Windows.Threading.DispatcherPriority.Background);
             vm.Activated += OnActivated;
             vm.RequestShow += ShowMain; // una activación silenciosa salió mal: mostrar el detalle
+            vm.Notice += OnNotice;
 
             bool hidden = e.Args.Any(a => a.Equals("--hidden", StringComparison.OrdinalIgnoreCase));
             if (!hidden) main.Show();
             else TrimWhenIdle();
+
+            if (vm.StartupWarning != null)
+            {
+                Log.Warn("Inicio", vm.StartupWarning);
+                ShowMain();
+                MessageBox.Show(main, vm.StartupWarning, "Workspace", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         /// <summary>Cuando la app queda solo en la bandeja, devuelve a Windows la memoria ociosa (al terminar lo pendiente).</summary>
@@ -108,18 +110,23 @@ namespace Workspace
             tray.Visible = true;
         }
 
+        /// <summary>
+        /// Rehace el menú de la bandeja. Se llama "en diferido" (prioridad baja) y nunca desde el propio clic del menú:
+        /// así no se destruye un menú que todavía se está usando.
+        /// </summary>
         void RebuildTrayMenu()
         {
-            if (tray == null) return;
+            if (tray == null || Quitting) return;
             var menu = new System.Windows.Forms.ContextMenuStrip();
             foreach (var p in vm.Data.Profiles)
             {
                 var profile = p;
-                menu.Items.Add($"{p.Icon} {p.Name}".Trim(), null, (s, a) => _ = vm.Activate(profile, quiet: true));
+                menu.Items.Add($"{p.Icon} {p.Name}".Trim(), null, (s, a) =>
+                    Dispatcher.BeginInvoke(new Action(() => _ = vm.Activate(profile, quiet: true))));
             }
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             menu.Items.Add(Loc.T("Abrir Workspace"), null, (s, a) => ShowMain());
-            menu.Items.Add(Loc.T("Salir"), null, (s, a) => Quit());
+            menu.Items.Add(Loc.T("Salir"), null, (s, a) => Dispatcher.BeginInvoke(new Action(() => Quit())));
             var old = tray.ContextMenuStrip;
             tray.ContextMenuStrip = menu;
             old?.Dispose();
@@ -128,7 +135,7 @@ namespace Workspace
         void OnActivated(Profile p, int errors, bool cancelled)
         {
             if (tray == null || main.IsVisible) return;
-            if (vm.Notifications)
+            if (vm.Settings.Notifications)
             {
                 var text = cancelled ? Loc.T("Activación cancelada.")
                     : errors > 0 ? Loc.T("Se activó con errores. Abre la app para ver el detalle.")
@@ -136,6 +143,13 @@ namespace Workspace
                 tray.ShowBalloonTip(3000, p.Name, text, errors > 0 ? System.Windows.Forms.ToolTipIcon.Warning : System.Windows.Forms.ToolTipIcon.Info);
             }
             TrimWhenIdle();
+        }
+
+        /// <summary>Con la ventana oculta, los avisos (por ejemplo «ya hay un espacio activándose») se muestran en la bandeja.</summary>
+        void OnNotice(string text)
+        {
+            if (tray == null || main == null || main.IsVisible || string.IsNullOrEmpty(text)) return;
+            tray.ShowBalloonTip(3000, "Workspace", text, System.Windows.Forms.ToolTipIcon.Info);
         }
 
         void ShowMain()
@@ -146,16 +160,18 @@ namespace Workspace
             main.Activate();
         }
 
-        public void Quit()
+        /// <summary>Cierra la app. Con <paramref name="force"/> (lo pide el instalador) no pregunta por cambios del editor.</summary>
+        public void Quit(bool force = false)
         {
+            if (Quitting) return;
             // Si hay cambios sin guardar en el editor, mostrar la ventana y preguntar antes de cerrar.
-            if (vm != null && main != null && vm.HasChanges && !vm.IsNewProfile)
+            if (!force && vm != null && main != null && vm.HasChanges && !vm.IsNewProfile)
             {
                 ShowMain();
                 if (!main.ConfirmLeaveEditor()) return;
             }
             Quitting = true;
-            try { vm?.SaveNow(); } catch { }
+            try { vm?.SaveNow(); } catch (Exception e) { Log.Error("App.Quit", e); }
             main?.Dispose();
             if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; }
             try { showEvent?.Set(); } catch { }

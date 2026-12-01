@@ -51,16 +51,21 @@ namespace Workspace
         public static string Resolve(string setting)
         {
             if (setting == "es" || setting == "en") return setting;
-            try
+            // El instalador guarda el idioma elegido. La clave lleva el nombre del autor para no chocar con otros
+            // programas llamados "Workspace"; la clave vieja (sin autor) se sigue leyendo por las instalaciones anteriores.
+            foreach (var path in new[] { @"Software\Tadeuskk\Workspace", @"Software\Workspace" })
             {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Workspace"))
+                try
                 {
-                    var v = (k?.GetValue("Language") as string ?? "").ToLowerInvariant();
-                    if (v == "spanish" || v == "es") return "es";
-                    if (v == "english" || v == "en") return "en";
+                    using (var k = Registry.CurrentUser.OpenSubKey(path))
+                    {
+                        var v = (k?.GetValue("Language") as string ?? "").ToLowerInvariant();
+                        if (v == "spanish" || v == "es") return "es";
+                        if (v == "english" || v == "en") return "en";
+                    }
                 }
+                catch (Exception e) { Log.Error("Loc.Resolve", e); }
             }
-            catch { }
             return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es" ? "es" : "en";
         }
     }

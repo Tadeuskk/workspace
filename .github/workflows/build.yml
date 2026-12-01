@@ -1,10 +1,18 @@
-# Compila Workspace en los servidores de GitHub (lo pide SignPath para poder firmar).
-# Se ejecuta al subir una etiqueta de versión (v2.1, v2.1.3...) o a mano desde la pestaña Actions.
+# Compila y prueba Workspace en los servidores de GitHub.
+# - En cada push a main y en cada pull request: compila y corre las pruebas automáticas.
+# - Al subir una etiqueta de versión (v2.2, v2.2.1...) o a mano desde Actions: además genera la portable,
+#   el instalador y SHA256SUMS.txt (lo pide SignPath para poder firmar).
+# - Con una etiqueta, crea un BORRADOR de Release con esos archivos: se revisa, se firma y recién ahí se publica.
+#
+# Las acciones están fijadas por su commit (SHA), no por la etiqueta: así nadie puede cambiar lo que se ejecuta
+# en el proceso que genera los archivos firmados. Dependabot avisa cuando hay versiones nuevas.
 name: Compilar
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -13,25 +21,56 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      PACKAGE: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
-      - name: Instalar Inno Setup (para el instalador)
+      - name: Pruebas automáticas
         shell: pwsh
-        run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+        run: dotnet test tests/Workspace.Tests -c Release --nologo
+
+      - name: Instalar Inno Setup 6.7.1 (para el instalador)
+        if: env.PACKAGE == 'true'
+        shell: pwsh
+        run: choco install innosetup --version=6.7.1 --allow-downgrade -y --no-progress
 
       - name: Compilar portable e instalador
+        if: env.PACKAGE == 'true'
         shell: pwsh
-        run: ./build.ps1
+        run: ./build.ps1 -SkipTests
 
       - name: Guardar los archivos
-        uses: actions/upload-artifact@v4
+        if: env.PACKAGE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Workspace
-          path: dist/*.exe
+          path: |
+            dist/*.exe
+            dist/SHA256SUMS.txt
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # solo este paso puede crear la Release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Workspace
+          path: dist
+
+      - name: Crear borrador de Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft \
+            --title "Workspace ${TAG#v}" \
+            --notes "Borrador creado automáticamente. Antes de publicarlo: firmar los .exe con SignPath y completar las notas con CHANGELOG.md. Las huellas SHA-256 están en SHA256SUMS.txt."

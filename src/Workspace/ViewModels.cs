@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -12,7 +13,8 @@ namespace Workspace
 {
     public sealed class StepVM : Observable
     {
-        string status = "pending", detail = Loc.T("En espera");
+        StepStatus status = StepStatus.Pending;
+        string detail = Loc.T("En espera");
         bool skipped;
 
         public StepVM(string id, string label) { Id = id; Label = label; }
@@ -20,7 +22,7 @@ namespace Workspace
         public string Id { get; }
         public string Label { get; }
 
-        public string Status
+        public StepStatus Status
         {
             get => status;
             set { if (Set(ref status, value)) { Raise(nameof(Glyph)); Raise(nameof(GlyphBrush)); Raise(nameof(DetailBrush)); Raise(nameof(CanSkip)); } }
@@ -28,21 +30,22 @@ namespace Workspace
 
         public string Detail { get => detail; set => Set(ref detail, value ?? ""); }
         public bool Skipped { get => skipped; set { if (Set(ref skipped, value)) Raise(nameof(CanSkip)); } }
-        public bool CanSkip => status == "running" && Id != "kill" && !skipped;
+        public bool CanSkip => status == StepStatus.Running && Id != "kill" && !skipped;
+        public bool IsFinished => status == StepStatus.Done || status == StepStatus.Warn || status == StepStatus.Error || status == StepStatus.Cancel;
 
-        public string Glyph => status switch { "done" => "✓", "warn" => "!", "error" => "✕", "cancel" => "–", _ => "" };
+        public string Glyph => status switch { StepStatus.Done => "✓", StepStatus.Warn => "!", StepStatus.Error => "✕", StepStatus.Cancel => "–", _ => "" };
 
         public Brush GlyphBrush => status switch
         {
-            "done" => Palette.GlyphOk,
-            "warn" => Palette.GlyphWarn,
-            "error" => Palette.GlyphErr,
-            "running" => Palette.Accent,
-            "cancel" => Palette.Muted,
+            StepStatus.Done => Palette.GlyphOk,
+            StepStatus.Warn => Palette.GlyphWarn,
+            StepStatus.Error => Palette.GlyphErr,
+            StepStatus.Running => Palette.Accent,
+            StepStatus.Cancel => Palette.Muted,
             _ => Palette.Line,
         };
 
-        public Brush DetailBrush => status switch { "error" => Palette.Err, "warn" => Palette.Warn, _ => Palette.Muted };
+        public Brush DetailBrush => status switch { StepStatus.Error => Palette.Err, StepStatus.Warn => Palette.Warn, _ => Palette.Muted };
     }
 
     public sealed class ProgressVM : Observable
@@ -86,13 +89,13 @@ namespace Workspace
             Visible = !Quiet;
         }
 
-        public void Update(string id, string status, string detail)
+        public void Update(string id, StepStatus status, string detail)
         {
             var step = Steps.FirstOrDefault(x => x.Id == id);
             if (step == null) return;
             step.Status = status;
             step.Detail = detail;
-            int finished = Steps.Count(x => x.Status == "done" || x.Status == "warn" || x.Status == "error" || x.Status == "cancel");
+            int finished = Steps.Count(x => x.IsFinished);
             Percent = Steps.Count == 0 ? 100 : 100.0 * finished / Steps.Count;
         }
 
@@ -110,6 +113,123 @@ namespace Workspace
         }
     }
 
+    /// <summary>Pantalla de Configuración: tema, idioma, inicio con Windows, bandeja y avisos.</summary>
+    public sealed class SettingsVM : Observable
+    {
+        readonly AppSettings s;
+        readonly Action<string> toast;
+
+        public SettingsVM(AppSettings settings, Action<string> toast)
+        {
+            s = settings;
+            this.toast = toast;
+            ThemeOptions = new List<Option> { new Option("system", "Igual que Windows"), new Option("dark", "Oscuro"), new Option("light", "Claro") };
+            LanguageOptions = new List<Option> { new Option("es", "Español"), new Option("en", "English") };
+        }
+
+        public List<Option> ThemeOptions { get; }
+        public List<Option> LanguageOptions { get; }
+
+        /// <summary>Tema elegido: "system", "dark" o "light".</summary>
+        public string ThemeChoice
+        {
+            get => s.Theme;
+            set
+            {
+                if (s.Theme == value || value == null) return;
+                s.Theme = value;
+                Theme.Apply(Theme.Resolve(value));
+                Raise();
+            }
+        }
+
+        public bool IsDark => Theme.IsDark;
+
+        /// <summary>Botón de la barra de título: pasa al tema contrario y lo deja elegido.</summary>
+        public void ToggleTheme() => ThemeChoice = Theme.IsDark ? "light" : "dark";
+
+        /// <summary>Idioma elegido: "es" o "en".</summary>
+        public string LanguageChoice
+        {
+            get => Loc.Lang;
+            set
+            {
+                if (value == null) return;
+                s.Language = value;
+                Loc.SetLanguage(value);
+                Raise();
+            }
+        }
+
+        public bool Autostart
+        {
+            get => s.Autostart;
+            set
+            {
+                if (s.Autostart == value) return;
+                try
+                {
+                    AutoStart.Apply(value);
+                    s.Autostart = value;
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("SettingsVM.Autostart", ex);
+                    toast(Loc.T("No se pudo cambiar el inicio con Windows: ") + Launch.Friendly(ex));
+                }
+                Raise();
+            }
+        }
+
+        public bool CloseToTray
+        {
+            get => s.CloseToTray;
+            set { if (s.CloseToTray == value) return; s.CloseToTray = value; Raise(); }
+        }
+
+        public bool Notifications
+        {
+            get => s.Notifications;
+            set { if (s.Notifications == value) return; s.Notifications = value; Raise(); }
+        }
+
+        /// <summary>Se llama al cambiar el tema o el idioma: los textos y colores calculados se vuelven a leer.</summary>
+        public void Refresh()
+        {
+            Raise(nameof(IsDark));
+            Raise(nameof(ThemeChoice));
+            Raise(nameof(LanguageChoice));
+        }
+    }
+
+    /// <summary>Texto que resume qué abre y qué cierra cada espacio (para revisar antes de importar o de activar como administrador).</summary>
+    public static class ProfileReview
+    {
+        public static string Describe(IEnumerable<Profile> profiles, int maxLines = 40)
+        {
+            var sb = new StringBuilder();
+            int lines = 0;
+            void Line(string text)
+            {
+                if (lines == maxLines) sb.AppendLine("…");
+                if (lines++ >= maxLines) return;
+                sb.AppendLine(text);
+            }
+            foreach (var p in profiles)
+            {
+                Line($"{p.Icon} {p.Name}".Trim());
+                foreach (var i in p.Items.Where(x => x.Enabled))
+                {
+                    var args = string.IsNullOrWhiteSpace(i.Args) ? "" : "  " + i.Args.Trim();
+                    Line($"   • {i.Path}{args}");
+                }
+                var kill = Launch.NormalizeKill(p.Kill);
+                if (kill.Count > 0) Line("   ✕ " + Loc.F("Cierra: {0}", string.Join(", ", kill)));
+            }
+            return sb.ToString().TrimEnd();
+        }
+    }
+
     public sealed class MainVM : Observable
     {
         static readonly HashSet<string> UiOnlyProfileProps = new()
@@ -124,17 +244,25 @@ namespace Workspace
         bool hasChanges, settingsOpen;
         string toastText = "";
         bool toastVisible;
+        string profilesSignature; // nombre, ícono y atajo de cada espacio: si cambia, se rehacen la bandeja y los atajos
         readonly DispatcherTimer saveTimer;
         readonly DispatcherTimer toastTimer;
 
         public MainVM()
         {
-            Data = Store.Load();
-            MonitorOptions = BuildMonitorOptions();
+            Data = Store.Load(out var warning);
+            StartupWarning = warning;
+            Settings = new SettingsVM(Data.Settings, ShowToast);
+
+            // Monitores: los espacios guardan el suyo aunque hoy no esté conectado (por ejemplo, una notebook sin el dock).
+            var monitors = SafeMonitors();
             foreach (var p in Data.Profiles)
             {
-                if (!MonitorOptions.Any(m => m.Id == p.Monitor)) p.Monitor = "primary";
+                // Configuraciones viejas guardaban \\.\DISPLAY2, que cambia entre reinicios: se pasa al identificador estable.
+                var legacy = monitors.FirstOrDefault(m => m.GdiName != m.Id && string.Equals(m.GdiName, p.Monitor, StringComparison.OrdinalIgnoreCase));
+                if (legacy != null) p.Monitor = legacy.Id;
             }
+            RefreshMonitors(monitors);
 
             saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             saveTimer.Tick += (s, e) => SaveNow();
@@ -146,8 +274,6 @@ namespace Workspace
             Data.Settings.PropertyChanged += (s, e) => SaveSoon();
             RebuildGrid();
 
-            ThemeOptions = new List<Option> { new Option("system", "Igual que Windows"), new Option("dark", "Oscuro"), new Option("light", "Claro") };
-            LanguageOptions = new List<Option> { new Option("es", "Español"), new Option("en", "English") };
             Loc.SetLanguage(Loc.Resolve(Data.Settings.Language));
             Theme.Apply(Theme.Resolve(Data.Settings.Theme));
             Loc.Changed += RefreshTexts;
@@ -159,16 +285,29 @@ namespace Workspace
                 if (e.Category == Microsoft.Win32.UserPreferenceCategory.General)
                     System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() => Theme.Apply(Theme.Resolve(Data.Settings.Theme))));
             };
+            // Se conectó o desconectó un monitor: actualizar la lista de pantallas.
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (s, e) =>
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(new Action(() => RefreshMonitors(SafeMonitors())));
 
-            // Si la app se movió de carpeta al actualizar, se vuelve a registrar la ruta de inicio.
-            if (Data.Settings.Autostart) { try { AutoStart.Apply(true); } catch { } }
+            // Si la app se movió de carpeta al actualizar, se vuelve a registrar la ruta de inicio (solo escribe si cambió).
+            if (Data.Settings.Autostart) { try { AutoStart.Apply(true); } catch (Exception e) { Log.Error("MainVM.AutoStart", e); } }
         }
 
         public AppData Data { get; }
+        public SettingsVM Settings { get; }
         public ActivationEngine Engine { get; } = new ActivationEngine();
         public ProgressVM Progress { get; } = new ProgressVM();
         public ObservableCollection<object> GridItems { get; } = new();
-        public List<MonitorOption> MonitorOptions { get; }
+        public ObservableCollection<MonitorOption> MonitorOptions { get; } = new();
+
+        /// <summary>Aviso para mostrar al abrir (por ejemplo, si workspaces.json no se pudo leer). null si todo salió bien.</summary>
+        public string StartupWarning { get; }
+
+        /// <summary>
+        /// Si Workspace corre como administrador, se pregunta antes de activar: todo lo que abra también tendría permisos de administrador.
+        /// La ventana lo conecta con un cuadro de diálogo; devuelve true para continuar.
+        /// </summary>
+        public Func<Profile, bool> ConfirmElevated { get; set; }
 
         public string VersionText
         {
@@ -193,44 +332,11 @@ namespace Workspace
                 if (value != null)
                 {
                     value.PropertyChanged += OnDraftChanged;
+                    EnsureMonitorOption(value.Monitor);
                     foreach (var i in value.Items) i.Revalidate();
                 }
                 RefreshChanges();
                 RaiseScreens();
-            }
-        }
-
-        public List<Option> ThemeOptions { get; }
-        public List<Option> LanguageOptions { get; }
-
-        /// <summary>Tema elegido en Configuración: "system", "dark" o "light".</summary>
-        public string ThemeChoice
-        {
-            get => Data.Settings.Theme;
-            set
-            {
-                if (Data.Settings.Theme == value || value == null) return;
-                Data.Settings.Theme = value;
-                Theme.Apply(Theme.Resolve(value));
-                Raise();
-            }
-        }
-
-        public bool IsDark => Theme.IsDark;
-
-        /// <summary>Botón de la barra de título: pasa al tema contrario y lo deja elegido.</summary>
-        public void ToggleTheme() => ThemeChoice = Theme.IsDark ? "light" : "dark";
-
-        /// <summary>Idioma elegido: "es" o "en".</summary>
-        public string LanguageChoice
-        {
-            get => Loc.Lang;
-            set
-            {
-                if (value == null) return;
-                Data.Settings.Language = value;
-                Loc.SetLanguage(value);
-                Raise();
             }
         }
 
@@ -251,16 +357,19 @@ namespace Workspace
                 p.Raise(nameof(Profile.ShortcutHint));
                 foreach (var i in p.Items)
                 {
-                    i.Revalidate();
                     i.Raise(nameof(WorkspaceItem.PathHint));
                     i.Raise(nameof(WorkspaceItem.LayoutLabel));
                     i.Raise(nameof(WorkspaceItem.LastFileText));
                     i.Raise(nameof(WorkspaceItem.DisplayName));
                 }
             }
+            // Solo el borrador muestra el resultado de comprobar la ruta: no hace falta revisar los demás.
+            if (editing != null) foreach (var i in editing.Items) i.Revalidate();
+            foreach (var m in MonitorOptions) m.Refresh();
             Raise(nameof(SaveButtonText));
-            Raise(nameof(LanguageChoice));
-            Saved?.Invoke(); // vuelve a registrar atajos (mensajes de error en el idioma nuevo) y rehace el menú de la bandeja
+            Settings.Refresh();
+            profilesSignature = null;
+            RaiseProfilesChangedIfNeeded(); // vuelve a registrar atajos (mensajes en el idioma nuevo) y rehace el menú de la bandeja
         }
 
         /// <summary>Colores calculados en código: se rehacen al cambiar el tema.</summary>
@@ -275,12 +384,16 @@ namespace Workspace
                 foreach (var i in p.Items) i.Raise(nameof(WorkspaceItem.StatusBrush));
             }
             foreach (var st in Progress.Steps) { st.Raise(nameof(StepVM.GlyphBrush)); st.Raise(nameof(StepVM.DetailBrush)); }
-            Raise(nameof(IsDark));
-            Raise(nameof(ThemeChoice));
+            Settings.Refresh();
         }
 
         /// <summary>Pide mostrar la ventana (una activación silenciosa terminó con problemas).</summary>
         public event Action RequestShow;
+
+        /// <summary>
+        /// Aviso corto para el usuario. Con la ventana abierta se muestra abajo; con la app en la bandeja, como globo de la bandeja.
+        /// </summary>
+        public event Action<string> Notice;
 
         public bool IsEditing => editing != null;
         public bool IsSettings => editing == null && settingsOpen;
@@ -299,7 +412,11 @@ namespace Workspace
             Raise(nameof(SaveButtonText));
         }
 
-        void OnDraftChanged(object sender, PropertyChangedEventArgs e) => RefreshChanges();
+        void OnDraftChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (UiOnlyProfileProps.Contains(e.PropertyName)) return;
+            RefreshChanges();
+        }
 
         void RefreshChanges() =>
             HasChanges = editing != null && (editingOriginal == null || Store.Serialize(editing) != editingSnapshot);
@@ -324,7 +441,7 @@ namespace Workspace
             int index = wasNew ? -1 : Data.Profiles.IndexOf(editingOriginal);
             if (index >= 0) Data.Profiles[index] = draft;
             else Data.Profiles.Add(draft);
-            SaveNow();                  // también vuelve a registrar los atajos
+            SaveNow();                  // también vuelve a registrar los atajos si cambiaron
             if (wasNew)
             {
                 CloseEditor();          // «Crear»: el espacio nuevo aparece en la lista
@@ -355,28 +472,26 @@ namespace Workspace
             RaiseScreens();
         }
 
-        public bool CloseToTray
-        {
-            get => Data.Settings.CloseToTray;
-            set { if (Data.Settings.CloseToTray == value) return; Data.Settings.CloseToTray = value; Raise(); }
-        }
+        // ---------------- Importar y exportar ----------------
 
-        public bool Notifications
-        {
-            get => Data.Settings.Notifications;
-            set { if (Data.Settings.Notifications == value) return; Data.Settings.Notifications = value; Raise(); }
-        }
-
-        /// <summary>Agrega los espacios de una copia de seguridad, sin tocar los que ya existen.</summary>
-        public int ImportProfiles(string path)
+        /// <summary>Lee una copia de seguridad y devuelve los espacios con un resumen para revisar antes de agregarlos.</summary>
+        public (List<Profile> Profiles, string Summary) PreviewImport(string path)
         {
             var list = Store.ReadProfiles(path);
+            return (list, ProfileReview.Describe(list));
+        }
+
+        /// <summary>Agrega los espacios importados, sin tocar los que ya existen.</summary>
+        public int AddImported(List<Profile> list)
+        {
             foreach (var p in list)
             {
                 p.Id = Ids.New();                 // ids nuevos para no chocar con los existentes
                 foreach (var i in p.Items) i.Id = Ids.New();
+                p.Kill = Launch.NormalizeKill(p.Kill); // los procesos de Windows protegidos se quitan
                 Data.Profiles.Add(p);
             }
+            RefreshMonitors(SafeMonitors());
             SaveNow();
             return list.Count;
         }
@@ -387,27 +502,11 @@ namespace Workspace
             Store.Export(Data, path);
         }
 
-        public bool Autostart
-        {
-            get => Data.Settings.Autostart;
-            set
-            {
-                if (Data.Settings.Autostart == value) return;
-                try
-                {
-                    AutoStart.Apply(value);
-                    Data.Settings.Autostart = value;
-                }
-                catch (Exception ex) { ShowToast(Loc.T("No se pudo cambiar el inicio con Windows: ") + ex.Message); }
-                Raise();
-            }
-        }
-
         public string ToastText { get => toastText; private set => Set(ref toastText, value); }
         public bool ToastVisible { get => toastVisible; private set => Set(ref toastVisible, value); }
 
-        /// <summary>Después de cada guardado: la ventana re-registra los atajos y la bandeja rehace su menú.</summary>
-        public event Action Saved;
+        /// <summary>Cambiaron nombre, ícono, atajo o la lista de espacios: la ventana re-registra los atajos y la bandeja rehace su menú.</summary>
+        public event Action ProfilesChanged;
 
         /// <summary>Al terminar una activación (perfil, cantidad de errores, cancelado).</summary>
         public event Action<Profile, int, bool> Activated;
@@ -418,6 +517,7 @@ namespace Workspace
             ToastVisible = true;
             toastTimer.Stop();
             toastTimer.Start();
+            Notice?.Invoke(text);
         }
 
         public void SaveSoon()
@@ -426,12 +526,33 @@ namespace Workspace
             saveTimer.Start();
         }
 
+        bool readOnlyWarned;
+
         public void SaveNow()
         {
             saveTimer.Stop();
-            try { Store.Save(Data); }
-            catch (Exception ex) { ShowToast(Loc.T("No se pudo guardar la configuración: ") + ex.Message); }
-            Saved?.Invoke();
+            if (Store.ReadOnly)
+            {
+                if (!readOnlyWarned) { readOnlyWarned = true; ShowToast(Loc.T("Los cambios no se guardan: el archivo de espacios está en modo solo lectura.")); }
+            }
+            else
+            {
+                try { Store.Save(Data); }
+                catch (Exception ex)
+                {
+                    Log.Error("MainVM.SaveNow", ex);
+                    ShowToast(Loc.T("No se pudo guardar la configuración: ") + Launch.Friendly(ex));
+                }
+            }
+            RaiseProfilesChangedIfNeeded();
+        }
+
+        void RaiseProfilesChangedIfNeeded()
+        {
+            var sig = string.Join("\n", Data.Profiles.Select(p => p.Id + "\t" + p.Name + "\t" + p.Icon + "\t" + p.Shortcut));
+            if (sig == profilesSignature) return;
+            profilesSignature = sig;
+            ProfilesChanged?.Invoke();
         }
 
         /// <summary>
@@ -441,22 +562,32 @@ namespace Workspace
         public async Task Activate(Profile p, bool quiet = false)
         {
             if (p == null) return;
-            if (Engine.Running) { ShowToast(Loc.T("Ya hay un espacio de trabajo activándose.")); return; }
-            SaveNow();
-            Progress.Quiet = quiet;
-            var result = await Engine.RunAsync(p, Progress);
-            SaveNow();
-            if (quiet && (result.Errors.Count > 0 || result.Warnings.Count > 0))
+            try
             {
-                Progress.Visible = true;
-                RequestShow?.Invoke();
+                if (Engine.Running) { ShowToast(Loc.T("Ya hay un espacio de trabajo activándose.")); return; }
+                if (Processes.IsElevated && ConfirmElevated != null && !ConfirmElevated(p)) return;
+                SaveNow();
+                Progress.Quiet = quiet;
+                var result = await Engine.RunAsync(p, Progress);
+                SaveNow();
+                if (quiet && (result.Errors.Count > 0 || result.Warnings.Count > 0))
+                {
+                    Progress.Visible = true;
+                    RequestShow?.Invoke();
+                }
+                Activated?.Invoke(p, result.Errors.Count, result.Cancelled);
+                if (result.Errors.Count == 0 && result.Warnings.Count == 0 && !result.Cancelled)
+                {
+                    int runId = Progress.RunId;
+                    await Task.Delay(2500);
+                    if (Progress.RunId == runId && Progress.Done) Progress.Visible = false;
+                }
             }
-            Activated?.Invoke(p, result.Errors.Count, result.Cancelled);
-            if (result.Errors.Count == 0 && result.Warnings.Count == 0 && !result.Cancelled)
+            catch (Exception e)
             {
-                int runId = Progress.RunId;
-                await Task.Delay(2500);
-                if (Progress.RunId == runId && Progress.Done) Progress.Visible = false;
+                // Las activaciones desde atajos o la bandeja no esperan el resultado: si algo falla, que quede registrado y se vea.
+                Log.Error("MainVM.Activate", e);
+                ShowToast(Launch.Friendly(e));
             }
         }
 
@@ -472,7 +603,7 @@ namespace Workspace
             Engine.Skip(step.Id);
         }
 
-        /// <summary>Abre el editor con un espacio nuevo. Se agrega a la lista recién al pulsar «Guardar cambios».</summary>
+        /// <summary>Abre el editor con un espacio nuevo. Se agrega a la lista recién al pulsar «Crear».</summary>
         public void NewProfile()
         {
             settingsOpen = false;
@@ -522,21 +653,43 @@ namespace Workspace
             GridItems.Add(NewCard.Instance);
         }
 
-        static List<MonitorOption> BuildMonitorOptions()
+        // ---------------- Monitores ----------------
+
+        static List<MonitorInfo> SafeMonitors()
         {
-            var list = new List<MonitorOption> { new MonitorOption("primary", () => Loc.T("Pantalla principal")) };
-            try
+            try { return Win32.Monitors(); }
+            catch (Exception e) { Log.Error("MainVM.Monitors", e); return new List<MonitorInfo>(); }
+        }
+
+        /// <summary>
+        /// Actualiza la lista de pantallas sin quitar ninguna opción (quitar la elegida haría que la lista borrara la elección del espacio).
+        /// Las pantallas que se usan en algún espacio pero no están conectadas se muestran como «no conectada».
+        /// </summary>
+        void RefreshMonitors(List<MonitorInfo> monitors)
+        {
+            if (!MonitorOptions.Any(o => o.Id == "primary")) MonitorOptions.Insert(0, new MonitorOption("primary"));
+            for (int i = 0; i < monitors.Count; i++)
             {
-                var all = Win32.Monitors();
-                for (int i = 0; i < all.Count; i++)
-                {
-                    var m = all[i];
-                    int n = i + 1;
-                    list.Add(new MonitorOption(m.Id, () => Loc.F("Pantalla {0}", n) + (m.Primary ? Loc.T(" (principal)") : "") + $" · {m.Width}×{m.Height}"));
-                }
+                var m = monitors[i];
+                var opt = MonitorOptions.FirstOrDefault(o => string.Equals(o.Id, m.Id, StringComparison.OrdinalIgnoreCase));
+                if (opt == null) MonitorOptions.Add(opt = new MonitorOption(m.Id));
+                opt.Update(i + 1, m.Primary, m.Width, m.Height, connected: true);
             }
-            catch { }
-            return list;
+            foreach (var opt in MonitorOptions)
+            {
+                if (opt.Id == "primary") continue;
+                if (!monitors.Any(m => string.Equals(m.Id, opt.Id, StringComparison.OrdinalIgnoreCase))) opt.Update(0, false, 0, 0, connected: false);
+            }
+            foreach (var p in Data.Profiles) EnsureMonitorOption(p.Monitor);
+            if (editing != null) EnsureMonitorOption(editing.Monitor);
+        }
+
+        void EnsureMonitorOption(string id)
+        {
+            if (string.IsNullOrEmpty(id) || MonitorOptions.Any(o => string.Equals(o.Id, id, StringComparison.OrdinalIgnoreCase))) return;
+            var opt = new MonitorOption(id);
+            opt.Update(0, false, 0, 0, connected: false);
+            MonitorOptions.Add(opt);
         }
     }
 }

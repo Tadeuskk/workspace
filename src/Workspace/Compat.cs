@@ -45,8 +45,9 @@ namespace Workspace
         [DllImport("kernel32.dll")] static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
 
         /// <summary>
-        /// Libera la memoria que ya no se usa y le devuelve a Windows la que está ociosa.
-        /// Se llama cuando la app queda en la bandeja: lo que haga falta después, Windows lo trae de vuelta solo.
+        /// Libera la memoria que ya no se usa y le pide a Windows que saque de la RAM las páginas ociosas.
+        /// Ojo: esto baja el "conjunto de trabajo" (lo que muestra el Administrador de tareas), no la memoria privada real;
+        /// lo que haga falta después, Windows lo trae de vuelta solo. Se llama cuando la app queda en la bandeja.
         /// </summary>
         public static void TrimMemory()
         {
@@ -54,82 +55,10 @@ namespace Workspace
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
-                GC.Collect();
                 using (var p = Process.GetCurrentProcess())
                     SetProcessWorkingSetSize(p.Handle, new IntPtr(-1), new IntPtr(-1));
             }
-            catch { }
-        }
-
-        /// <summary>Mueve un archivo reemplazando el destino si ya existe.</summary>
-        public static void MoveOverwrite(string from, string to)
-        {
-            if (File.Exists(to)) File.Replace(from, to, null);
-            else File.Move(from, to);
-        }
-
-        // ---------------- Cerrar un proceso con todos sus hijos ----------------
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct PROCESSENTRY32
-        {
-            public uint dwSize, cntUsage, th32ProcessID;
-            public IntPtr th32DefaultHeapID;
-            public uint th32ModuleID, cntThreads, th32ParentProcessID;
-            public int pcPriClassBase;
-            public uint dwFlags;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szExeFile;
-        }
-
-        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32FirstW(IntPtr snap, ref PROCESSENTRY32 e);
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool Process32NextW(IntPtr snap, ref PROCESSENTRY32 e);
-        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-
-        static List<int> Descendants(int root)
-        {
-            var parentOf = new List<(int Pid, int Parent)>();
-            var snap = CreateToolhelp32Snapshot(0x2, 0); // TH32CS_SNAPPROCESS
-            if (snap == IntPtr.Zero || snap == new IntPtr(-1)) return new List<int>();
-            try
-            {
-                var e = new PROCESSENTRY32 { dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32)) };
-                if (Process32FirstW(snap, ref e))
-                    do parentOf.Add(((int)e.th32ProcessID, (int)e.th32ParentProcessID)); while (Process32NextW(snap, ref e));
-            }
-            finally { CloseHandle(snap); }
-
-            var result = new List<int>();
-            var queue = new Queue<int>();
-            queue.Enqueue(root);
-            while (queue.Count > 0)
-            {
-                int cur = queue.Dequeue();
-                foreach (var (child, parent) in parentOf)
-                {
-                    if (parent != cur || child == root || result.Contains(child)) continue;
-                    result.Add(child);
-                    queue.Enqueue(child);
-                }
-            }
-            return result;
-        }
-
-        /// <summary>
-        /// Igual que Process.Kill(true) de .NET moderno: cierra el proceso y sus hijos.
-        /// Lanza Win32Exception si no hay permiso para cerrar el proceso principal.
-        /// </summary>
-        public static void KillTree(this Process p)
-        {
-            bool childDenied = false;
-            foreach (var id in Descendants(p.Id))
-            {
-                try { using (var c = Process.GetProcessById(id)) c.Kill(); }
-                catch (Win32Exception) { childDenied = true; }
-                catch { }
-            }
-            p.Kill();
-            if (childDenied) throw new AggregateException(new Win32Exception(5));
+            catch (Exception e) { Log.Error("Compat.TrimMemory", e); }
         }
 
         // ---------------- Selector de carpetas moderno de Windows ----------------

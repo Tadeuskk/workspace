@@ -21,17 +21,34 @@ namespace Workspace
         public override string ToString() => Label;
     }
 
+    /// <summary>Una pantalla en la lista «Pantalla de destino». Si no está conectada, se sigue mostrando para no perder la elección.</summary>
     public sealed class MonitorOption : INotifyPropertyChanged
     {
-        readonly Func<string> label;
-        public MonitorOption(string id, Func<string> label)
+        int number, width, height;
+        bool primary, connected = true;
+
+        public MonitorOption(string id)
         {
-            Id = id; this.label = label;
-            Loc.Changed += () => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+            Id = id;
+            Loc.Changed += Refresh;
         }
+
         public string Id { get; }
+        public bool Connected => connected;
+
         /// <summary>El texto se arma en el idioma actual (por ejemplo "Pantalla 2 (principal) · 1920×1080").</summary>
-        public string Label => label();
+        public string Label =>
+            Id == "primary" ? Loc.T("Pantalla principal")
+            : !connected ? Loc.T("Pantalla no conectada")
+            : Loc.F("Pantalla {0}", number) + (primary ? Loc.T(" (principal)") : "") + $" · {width}×{height}";
+
+        public void Update(int number, bool primary, int width, int height, bool connected)
+        {
+            this.number = number; this.primary = primary; this.width = width; this.height = height; this.connected = connected;
+            Refresh();
+        }
+
+        public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
         public event PropertyChangedEventHandler PropertyChanged;
         public override string ToString() => Label;
     }

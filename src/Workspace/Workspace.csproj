@@ -10,38 +10,30 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>Workspace</RootNamespace>
     <AssemblyName>Workspace</AssemblyName>
     <Product>Workspace</Product>
     <Description>Activa espacios de trabajo con un clic: abre apps, carpetas y enlaces y acomoda las ventanas.</Description>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
-    <!-- Sin Workspace.exe.config: las versiones de las DLL internas las resuelve App.xaml.cs. -->
+    <!-- Sin dependencias externas: el programa es un único Workspace.exe, sin Workspace.exe.config. -->
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Mismo lector/escritor de JSON que la versión 2.0, para no cambiar el formato de workspaces.json. -->
-    <PackageReference Include="System.Text.Json" Version="9.0.0" />
-    <!-- Necesario para "dynamic" (leer accesos directos .lnk); viene con .NET Framework. -->
-    <Reference Include="Microsoft.CSharp" />
     <!-- Ícono para la barra de título propia -->
     <Resource Include="Assets\icon.ico" />
   </ItemGroup>
 
-  <!-- Las DLL de System.Text.Json van dentro del .exe (ver App.xaml.cs), así el programa es un único archivo. -->
-  <Target Name="EmbedReferencedAssemblies" AfterTargets="ResolveAssemblyReferences">
-    <ItemGroup>
-      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'">
-        <LogicalName>lib.%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)</LogicalName>
-      </EmbeddedResource>
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" />
-    </ItemGroup>
-  </Target>
+  <ItemGroup>
+    <!-- Las pruebas automáticas (tests\Workspace.Tests) pueden usar las partes internas. -->
+    <InternalsVisibleTo Include="Workspace.Tests" />
+  </ItemGroup>
 
 </Project>

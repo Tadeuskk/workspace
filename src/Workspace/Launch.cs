@@ -5,6 +5,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -25,11 +27,38 @@ namespace Workspace
         public LaunchException(string message) : base(message) { }
     }
 
+    /// <summary>Resultado de cerrar los procesos con un nombre.</summary>
+    public enum KillResult { Absent, Closed, Partial, Denied }
+
     /// <summary>Validar y abrir elementos, cerrar procesos.</summary>
     public static class Launch
     {
         static readonly Regex SchemeRx = new(@"^[a-z][a-z0-9+.\-]*:", RegexOptions.IgnoreCase);
         static readonly Regex DriveRx = new(@"^[a-z]:[\\/]", RegexOptions.IgnoreCase);
+        static readonly Regex KillNameRx = new(@"^[\w .\-]+\.exe$", RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// Esquemas que nunca se abren como «Juego / URI»: ejecutan archivos o programas del sistema
+        /// y se han usado para ataques (file:, ms-msdt:, search-ms:...). Para abrir un programa está el tipo «Aplicación», que se ve.
+        /// </summary>
+        public static readonly HashSet<string> BlockedSchemes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "file", "ms-msdt", "search-ms", "search", "ms-officecmd", "ms-appinstaller", "ms-cxh", "ms-cxh-full",
+            "javascript", "vbscript", "shell", "res", "mk", "its", "ms-its", "hcp", "ms-help", "ldap", "ms-excel", "ms-word", "ms-powerpoint",
+        };
+
+        /// <summary>
+        /// Procesos que nunca se cierran desde «Cerrar programas antes de empezar»:
+        /// son parte de Windows (cerrarlos cuelga la sesión o provoca una pantalla azul) o el antivirus.
+        /// </summary>
+        public static readonly HashSet<string> ProtectedProcesses = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "explorer.exe", "csrss.exe", "wininit.exe", "winlogon.exe", "lsass.exe", "lsaiso.exe", "services.exe", "smss.exe",
+            "svchost.exe", "dwm.exe", "system.exe", "registry.exe", "sihost.exe", "fontdrvhost.exe", "ctfmon.exe", "taskhostw.exe",
+            "runtimebroker.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe", "searchhost.exe", "textinputhost.exe",
+            "msmpeng.exe", "nissrv.exe", "securityhealthservice.exe", "securityhealthsystray.exe", "audiodg.exe", "conhost.exe",
+            "spoolsv.exe", "logonui.exe", "userinit.exe", "dllhost.exe", "workspace.exe",
+        };
 
         sealed record BrowserDef(string Exe, string Flag, string Proc);
 
@@ -55,25 +84,34 @@ namespace Workspace
         public static string NormalizeUrl(string p) => SchemeRx.IsMatch(p) ? p : "https://" + p;
         static string Quote(string s) => "\"" + s + "\"";
 
-        public static Check Validate(WorkspaceItem it)
+        public static Check Validate(WorkspaceItem it) => Validate(it.Type, it.Path);
+
+        /// <summary>Comprueba la ruta de un elemento. Puede tardar con rutas de red: llamar desde un hilo de fondo.</summary>
+        public static Check Validate(string type, string path)
         {
-            var raw = (it.Path ?? "").Trim();
+            var raw = (path ?? "").Trim();
             if (raw.Length == 0) return new Check(false, Loc.T("Falta la ruta o comando."));
             var p = Expand(raw);
-            switch (it.Type)
+            switch (type)
             {
-                case "url":
+                case ItemTypes.Url:
                     return Uri.TryCreate(NormalizeUrl(p), UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps)
                         ? new Check(true, Loc.T("URL válida"))
                         : new Check(false, Loc.T("La URL no es válida. Debe empezar con http:// o https://"));
-                case "uri":
-                    return SchemeRx.IsMatch(p) && !DriveRx.IsMatch(p)
-                        ? new Check(true, Loc.T("URI válida"))
-                        : new Check(false, Loc.T("Debe tener formato esquema:..., por ejemplo steam://rungameid/252950"));
-                case "folder":
+                case ItemTypes.Uri:
+                {
+                    var m = SchemeRx.Match(p);
+                    if (!m.Success || DriveRx.IsMatch(p) || p.StartsWith("\\\\"))
+                        return new Check(false, Loc.T("Debe tener formato esquema:..., por ejemplo steam://rungameid/252950"));
+                    var scheme = m.Value.TrimEnd(':');
+                    if (BlockedSchemes.Contains(scheme))
+                        return new Check(false, Loc.F("Por seguridad no se abren enlaces «{0}:». Para abrir un programa usa el tipo «Aplicación».", scheme));
+                    return new Check(true, Loc.T("URI válida"));
+                }
+                case ItemTypes.Folder:
                     if (Directory.Exists(p)) return new Check(true, Loc.T("Carpeta encontrada"));
                     return new Check(false, File.Exists(p) ? Loc.T("La ruta es un archivo, no una carpeta.") : Loc.T("La carpeta no existe."));
-                case "app":
+                case ItemTypes.App:
                     if (!HasSep(p)) return new Check(true, Loc.T("Se buscará entre las apps registradas de Windows"));
                     return File.Exists(p) ? new Check(true, Loc.T("Archivo encontrado")) : new Check(false, Loc.T("El archivo no existe."));
                 default:
@@ -81,10 +119,13 @@ namespace Workspace
             }
         }
 
-        /// <summary>Reemplaza {ultimo} por el último archivo recordado (o el archivo por defecto).</summary>
+        /// <summary>
+        /// Expande las variables de los argumentos y después reemplaza {ultimo} por el último archivo recordado
+        /// (en ese orden: así un archivo con «%» en el nombre no se toma como variable).
+        /// </summary>
         public static (string Args, string File) ResolveArgs(WorkspaceItem it)
         {
-            string a = it.Args ?? "", file = "";
+            string a = Expand(it.Args), file = "";
             if (it.Remember)
             {
                 var fallback = string.IsNullOrWhiteSpace(it.Fallback) ? "" : Expand(it.Fallback);
@@ -92,8 +133,9 @@ namespace Workspace
                 else if (fallback.Length > 0 && File.Exists(fallback)) file = fallback;
             }
             var q = file.Length > 0 ? Quote(file) : "";
-            a = a.Contains("{ultimo}") ? a.Replace("{ultimo}", q) : (a + " " + q);
-            return (Expand(a), file);
+            if (a.Contains("{ultimo}")) a = a.Replace("{ultimo}", q);
+            else if (q.Length > 0) a = a.Length > 0 ? a + " " + q : q;
+            return (a.Trim(), file);
         }
 
         static string ProcHint(string p, string args)
@@ -110,22 +152,34 @@ namespace Workspace
             proc?.Dispose();
         }
 
+        /// <summary>Argumento para explorer.exe: sin la barra final (dentro de comillas, «\"» se leería como comilla escapada).</summary>
+        public static string FolderArg(string p)
+        {
+            var t = p.TrimEnd('\\', '/');
+            if (t.Length == 2 && t[1] == ':') return t + "\\";   // raíz de una unidad: C:\ sin comillas (no tiene espacios)
+            return Quote(t);
+        }
+
         /// <summary>Abre el elemento. Se llama desde un hilo de fondo.</summary>
         public static LaunchHint Start(WorkspaceItem it)
         {
+            // Se vuelve a validar aquí: nada se abre sin pasar por las mismas reglas que muestra el editor.
+            var check = Validate(it.Type, it.Path);
+            if (!check.Ok) throw new LaunchException(check.Message);
+
             var p = Expand(it.Path);
             var hint = new LaunchHint();
             switch (it.Type)
             {
-                case "folder":
-                    Run(new ProcessStartInfo("explorer.exe", Quote(p)) { UseShellExecute = true });
+                case ItemTypes.Folder:
+                    Run(new ProcessStartInfo("explorer.exe", FolderArg(p)) { UseShellExecute = true });
                     hint.Cls = "CabinetWClass";
                     hint.Proc = "explorer";
                     break;
 
-                case "url":
+                case ItemTypes.Url:
                 {
-                    var url = new Uri(NormalizeUrl(p)).AbsoluteUri;
+                    var url = new Uri(NormalizeUrl(p)).AbsoluteUri; // AbsoluteUri escapa espacios y comillas: no se pueden colar argumentos
                     var key = it.Browser != "default" ? it.Browser : DefaultBrowser();
                     if (key != null && Browsers.TryGetValue(key, out var b))
                     {
@@ -137,17 +191,17 @@ namespace Workspace
                     break;
                 }
 
-                case "uri":
+                case ItemTypes.Uri:
                     Run(new ProcessStartInfo(p) { UseShellExecute = true });
                     break;
 
-                case "app":
+                case ItemTypes.App:
                 {
                     var ext = Path.GetExtension(p).ToLowerInvariant();
                     if (ext.Length > 0 && ext != ".exe")
                     {
                         if (ext == ".lnk") hint.Proc = Path.GetFileNameWithoutExtension(Shortcuts.Resolve(p));
-                        Run(new ProcessStartInfo(p) { UseShellExecute = true });
+                        Run(new ProcessStartInfo(p, Expand(it.Args)) { UseShellExecute = true });
                         break;
                     }
                     var (args, file) = ResolveArgs(it);
@@ -176,50 +230,115 @@ namespace Workspace
             return hint;
         }
 
-        /// <summary>Cierra todos los procesos con ese nombre. Devuelve killed, partial, denied o absent.</summary>
-        public static string KillAll(string exeName)
+        // ---------------- Cerrar procesos ----------------
+
+        /// <summary>
+        /// Limpia la lista «Cerrar programas»: agrega .exe, quita repetidos y nombres raros.
+        /// Los procesos de Windows protegidos van a <paramref name="refused"/> y nunca se cierran.
+        /// </summary>
+        public static List<string> NormalizeKill(IEnumerable<string> raw, List<string> refused = null)
         {
-            var name = Path.GetFileNameWithoutExtension(exeName);
-            using (var self = Process.GetCurrentProcess())
+            var result = new List<string>();
+            foreach (var s0 in raw ?? Enumerable.Empty<string>())
             {
-                if (name.Equals(self.ProcessName, StringComparison.OrdinalIgnoreCase)) return "absent";
+                var s = (s0 ?? "").Trim();
+                if (s.Length == 0) continue;
+                if (!s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s += ".exe";
+                if (!KillNameRx.IsMatch(s)) continue;
+                if (ProtectedProcesses.Contains(s)) { refused?.Add(s); continue; }
+                if (!result.Contains(s, StringComparer.OrdinalIgnoreCase)) result.Add(s);
             }
-            var procs = Process.GetProcessesByName(name);
-            if (procs.Length == 0) return "absent";
-            bool any = false, denied = false;
-            foreach (var p in procs)
+            return result;
+        }
+
+        /// <summary>
+        /// Cierra los procesos con esos nombres. Primero les pide que se cierren (como al tocar la X, para que puedan guardar),
+        /// espera hasta <paramref name="graceMs"/> y recién entonces cierra a la fuerza los que siguen abiertos, con sus procesos hijos.
+        /// </summary>
+        public static Dictionary<string, KillResult> KillMany(IEnumerable<string> exeNames, int graceMs = 3000)
+        {
+            int self = Compat.ProcessId;
+            var res = new Dictionary<string, KillResult>(StringComparer.OrdinalIgnoreCase);
+            var all = new List<(string Name, Process Proc)>();
+            foreach (var exe in exeNames)
             {
-                try { p.KillTree(); any = true; }
-                catch (Win32Exception) { denied = true; }
-                catch (AggregateException) { any = true; denied = true; }
-                catch (InvalidOperationException) { }
-                catch (NotSupportedException) { }
+                if (ProtectedProcesses.Contains(exe)) { res[exe] = KillResult.Absent; continue; }
+                var procs = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Where(p => p.Id != self).ToList();
+                res[exe] = KillResult.Absent;
+                foreach (var p in procs) all.Add((exe, p));
+            }
+
+            // 1) Pedir que se cierren
+            foreach (var (_, p) in all)
+            {
+                try { if (p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow(); } catch { }
+            }
+
+            // 2) Esperar un poco
+            var deadline = DateTime.UtcNow.AddMilliseconds(graceMs);
+            foreach (var (_, p) in all)
+            {
+                int left = (int)Math.Max(0, (deadline - DateTime.UtcNow).TotalMilliseconds);
+                try { p.WaitForExit(left); } catch { }
+            }
+
+            // 3) A la fuerza los que quedaron
+            var anyOk = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var anyDenied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, p) in all)
+            {
+                try
+                {
+                    bool exited;
+                    try { exited = p.HasExited; } catch (Win32Exception) { anyDenied.Add(name); continue; }
+                    if (!exited) Processes.KillTree(p);
+                    anyOk.Add(name);
+                }
+                catch (Win32Exception) { anyDenied.Add(name); }
+                catch (AggregateException) { anyOk.Add(name); anyDenied.Add(name); }
+                catch (InvalidOperationException) { anyOk.Add(name); } // ya se había cerrado
+                catch (Exception e) { Log.Error("Launch.KillMany " + name, e); anyDenied.Add(name); }
                 finally { p.Dispose(); }
             }
-            return denied ? (any ? "partial" : "denied") : "killed";
+            foreach (var name in res.Keys.ToList())
+            {
+                bool ok = anyOk.Contains(name), denied = anyDenied.Contains(name);
+                if (ok || denied) res[name] = denied ? (ok ? KillResult.Partial : KillResult.Denied) : KillResult.Closed;
+            }
+            return res;
         }
+
+        // ---------------- Mensajes ----------------
 
         public static string Friendly(Exception e)
         {
-            if (e is LaunchException) return e.Message;
-            if (e is Win32Exception w)
+            switch (e)
             {
-                return w.NativeErrorCode switch
-                {
-                    2 or 3 => Loc.T("No se encontró el programa o el archivo. Revisa la ruta."),
-                    5 => Loc.T("Permiso denegado al abrir el programa."),
-                    1155 => Loc.T("No hay ninguna app asociada a este enlace o tipo de archivo."),
-                    1223 => Loc.T("Se canceló la apertura."),
-                    _ => w.Message,
-                };
+                case LaunchException _: return e.Message;
+                case Win32Exception w:
+                    return w.NativeErrorCode switch
+                    {
+                        2 or 3 => Loc.T("No se encontró el programa o el archivo. Revisa la ruta."),
+                        5 => Loc.T("Permiso denegado al abrir el programa."),
+                        1155 => Loc.T("No hay ninguna app asociada a este enlace o tipo de archivo."),
+                        1223 => Loc.T("Se canceló la apertura."),
+                        _ => Loc.F("Windows no pudo abrirlo (error {0}).", w.NativeErrorCode),
+                    };
+                case UnauthorizedAccessException _: return Loc.T("No hay permiso para usar ese archivo o carpeta.");
+                case FileNotFoundException _:
+                case DirectoryNotFoundException _: return Loc.T("No se encontró el programa o el archivo. Revisa la ruta.");
+                case PathTooLongException _: return Loc.T("La ruta es demasiado larga.");
+                case IOException _: return Loc.T("El archivo está en uso o no se pudo leer. Prueba de nuevo en unos segundos.");
+                case UriFormatException _: return Loc.T("La URL no es válida. Debe empezar con http:// o https://");
+                default:
+                    Log.Error("Launch.Friendly (sin traducir)", e);
+                    return Loc.T("Ocurrió un error inesperado. El detalle quedó en el registro (workspace.log).");
             }
-            return e.Message;
         }
 
         static string DefaultBrowser()
         {
             if (browserChecked) return defaultBrowser;
-            browserChecked = true;
             try
             {
                 using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice");
@@ -230,38 +349,70 @@ namespace Workspace
                     : id.Contains("brave") ? "brave"
                     : null;
             }
-            catch { defaultBrowser = null; }
+            catch (Exception e) { Log.Error("Launch.DefaultBrowser", e); defaultBrowser = null; }
+            browserChecked = true;
             return defaultBrowser;
         }
     }
 
-    /// <summary>Lee el destino de accesos directos (.lnk).</summary>
-    public static class Shortcuts
+    /// <summary>
+    /// Lee el destino de accesos directos (.lnk) con la interfaz IShellLink de Windows.
+    /// (Antes se usaba WScript.Shell, que algunas empresas bloquean y que necesitaba "dynamic").
+    /// </summary>
+    public sealed class Shortcuts : IDisposable
     {
-        public static string Resolve(string lnk)
+        [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLinkCom { }
+
+        [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+        interface IShellLinkW
+        {
+            void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int cch, IntPtr findData, uint flags);
+            // El resto de los métodos de la interfaz no se usan, pero deben existir en el mismo orden.
+            void GetIDList(out IntPtr pidl);
+            void SetIDList(IntPtr pidl);
+            void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int cch);
+            void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+            void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int cch);
+            void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+            void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int cch);
+            void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+            void GetHotkey(out short hotkey);
+            void SetHotkey(short hotkey);
+            void GetShowCmd(out int showCmd);
+            void SetShowCmd(int showCmd);
+            void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int cch, out int icon);
+            void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int icon);
+            void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string rel, uint reserved);
+            void Resolve(IntPtr hwnd, uint flags);
+            void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+        }
+
+        object link;
+
+        public Shortcuts() { link = new ShellLinkCom(); }
+
+        /// <summary>Destino del acceso directo, o "" si no se puede leer.</summary>
+        public string Target(string lnk)
         {
             try
             {
-                var t = Type.GetTypeFromProgID("WScript.Shell");
-                if (t == null) return "";
-                object shell = Activator.CreateInstance(t);
-                try { return ResolveWith(shell, lnk); }
-                finally { Marshal.FinalReleaseComObject(shell); }
+                ((IPersistFile)link).Load(lnk, 0); // STGM_READ
+                var sb = new StringBuilder(1024);
+                ((IShellLinkW)link).GetPath(sb, sb.Capacity, IntPtr.Zero, 0);
+                return sb.ToString();
             }
             catch { return ""; }
         }
 
-        public static string ResolveWith(object shell, string lnk)
+        public void Dispose()
         {
-            try
-            {
-                dynamic sh = shell;
-                dynamic sc = sh.CreateShortcut(lnk);
-                string target = sc.TargetPath;
-                Marshal.FinalReleaseComObject((object)sc);
-                return target ?? "";
-            }
-            catch { return ""; }
+            if (link != null) { Marshal.FinalReleaseComObject(link); link = null; }
+        }
+
+        public static string Resolve(string lnk)
+        {
+            try { using (var s = new Shortcuts()) return s.Target(lnk); }
+            catch (Exception e) { Log.Error("Shortcuts.Resolve", e); return ""; }
         }
     }
 
@@ -279,12 +430,9 @@ namespace Workspace
                 var dir = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
                 files = new DirectoryInfo(dir).GetFiles("*.lnk").OrderByDescending(f => f.LastWriteTimeUtc).Take(500).ToList();
             }
-            catch { return res; }
+            catch (Exception e) { Log.Error("RecentFiles.Find", e); return res; }
 
-            var t = Type.GetTypeFromProgID("WScript.Shell");
-            if (t == null) return res;
-            object shell = Activator.CreateInstance(t);
-            try
+            using (var reader = new Shortcuts())
             {
                 foreach (var (id, exts) in wanted)
                 {
@@ -294,12 +442,11 @@ namespace Workspace
                         var inner = Path.GetFileNameWithoutExtension(f.Name);          // "apunte.pdf"
                         var ext = Path.GetExtension(inner).TrimStart('.').ToLowerInvariant();
                         if (!exts.Contains(ext)) continue;
-                        var target = Shortcuts.ResolveWith(shell, f.FullName);
+                        var target = reader.Target(f.FullName);
                         if (target.Length > 0 && File.Exists(target)) { res[id] = target; break; }
                     }
                 }
             }
-            finally { Marshal.FinalReleaseComObject(shell); }
             return res;
         }
     }

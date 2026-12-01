@@ -31,9 +31,11 @@
 
 ## Liviano de verdad
 
-Workspace pesa **1,4 MB** y usa unos **40 MB de RAM** con la ventana abierta (y casi nada cuando queda en la bandeja). No necesitás instalar nada extra: funciona con lo que ya trae Windows 10 y 11.
+Workspace pesa **0,2 MB**, abre en un tercio de segundo y usa unos **70 MB de memoria** (memoria privada, medida en Windows 11). Cuando queda en la bandeja, Windows saca de la RAM lo que no usa, así que el Administrador de tareas muestra muy poco. No necesitás instalar nada extra: funciona con lo que ya trae Windows 10 y 11.
 
-Tampoco se conecta a internet ni junta datos. Tus espacios quedan guardados en tu PC, en `%APPDATA%\Workspace\workspaces.json`, y desde Configuración podés exportarlos para pasarlos a otra computadora.
+Tampoco se conecta a internet ni junta datos. Tus espacios quedan guardados en tu PC, en `%APPDATA%\Workspace\workspaces.json` (con una copia de la versión anterior en `workspaces.json.bak`), y desde Configuración podés exportarlos para pasarlos a otra computadora. Si algo sale mal, el detalle queda en `workspace.log`, en la misma carpeta; nunca se envía a ningún lado.
+
+> **¿Vas a importar espacios de otra persona?** Un espacio puede abrir cualquier programa. Workspace te muestra todo lo que va a abrir y cerrar antes de importarlo, así que importá solo archivos de gente en la que confíes.
 
 ## Descargar
 
@@ -44,7 +46,9 @@ En [**Releases**](https://github.com/Tadeuskk/workspace/releases/latest) hay dos
 | **`Workspace-Setup-x.y.exe`** | Instalador. Te deja elegir idioma, crea el acceso en el menú Inicio y se desinstala desde *Configuración → Aplicaciones*. |
 | **`Workspace-x.y.exe`** | Portable. Un solo archivo: doble clic y listo. |
 
-> Como el programa no está firmado digitalmente, Windows puede mostrar un aviso de SmartScreen. Tocá **Más información → Ejecutar de todas formas**.
+> Como el programa todavía no está firmado digitalmente, Windows puede mostrar un aviso de SmartScreen. Tocá **Más información → Ejecutar de todas formas**. Para comprobar que la descarga no fue modificada, comparala con `SHA256SUMS.txt` de la misma Release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
+>
+> No hace falta ejecutar Workspace como administrador. Si lo hacés, te pregunta antes de activar un espacio, porque todo lo que abra también tendría permisos de administrador.
 
 ## En 30 segundos
 
@@ -66,7 +70,7 @@ winget install JRSoftware.InnoSetup   # opcional, solo para el instalador
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Los archivos quedan en `dist\`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
+Primero corre las pruebas automáticas (`dotnet test` las corre solas). Los archivos y sus huellas SHA-256 quedan en `dist\`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
 
 ## Firma de código (Code signing policy)
 
