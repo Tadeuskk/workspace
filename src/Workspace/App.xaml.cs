@@ -59,7 +59,10 @@ namespace Workspace
                 return;
             }
             showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
-            quitEvent = new EventWaitHandle(false, EventResetMode.ManualReset, QuitEventName);
+            // AutoReset: el pedido de cierre se "consume" al atenderlo. Y si quedó uno viejo activado (por ejemplo, el instalador
+            // todavía tiene el evento abierto mientras arranca la versión nueva), se descarta: si no, la app nueva se cerraría sola.
+            quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
+            quitEvent.Reset();
             var listener = new Thread(() =>
             {
                 var handles = new WaitHandle[] { showEvent, quitEvent };
@@ -117,16 +120,30 @@ namespace Workspace
         void RebuildTrayMenu()
         {
             if (tray == null || Quitting) return;
-            var menu = new System.Windows.Forms.ContextMenuStrip();
+            // Menú compacto: sin la columna vacía de íconos de la izquierda y con un relleno moderado,
+            // así el recuadro mide lo justo para el texto más largo.
+            var menu = new System.Windows.Forms.ContextMenuStrip
+            {
+                ShowImageMargin = false,
+                ShowCheckMargin = false,
+                Font = System.Drawing.SystemFonts.MenuFont,
+                Padding = new System.Windows.Forms.Padding(2, 4, 2, 4),
+            };
+            System.Windows.Forms.ToolStripMenuItem Item(string text, Action click)
+            {
+                var item = new System.Windows.Forms.ToolStripMenuItem(text) { Padding = new System.Windows.Forms.Padding(4, 3, 4, 3) };
+                item.Click += (s, a) => click();
+                return item;
+            }
             foreach (var p in vm.Data.Profiles)
             {
                 var profile = p;
-                menu.Items.Add($"{p.Icon} {p.Name}".Trim(), null, (s, a) =>
-                    Dispatcher.BeginInvoke(new Action(() => _ = vm.Activate(profile, quiet: true))));
+                menu.Items.Add(Item($"{p.Icon}  {p.Name}".Trim(), () =>
+                    Dispatcher.BeginInvoke(new Action(() => _ = vm.Activate(profile, quiet: true)))));
             }
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-            menu.Items.Add(Loc.T("Abrir Workspace"), null, (s, a) => ShowMain());
-            menu.Items.Add(Loc.T("Salir"), null, (s, a) => Dispatcher.BeginInvoke(new Action(() => Quit())));
+            menu.Items.Add(Item(Loc.T("Abrir Workspace"), ShowMain));
+            menu.Items.Add(Item(Loc.T("Salir"), () => Dispatcher.BeginInvoke(new Action(() => Quit()))));
             var old = tray.ContextMenuStrip;
             tray.ContextMenuStrip = menu;
             old?.Dispose();
