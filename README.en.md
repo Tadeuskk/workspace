@@ -46,7 +46,7 @@ It doesn't connect to the internet or collect any data either. Your workspaces s
 | **`Workspace-Setup-x.y.exe`** | Installer. Lets you pick the language, adds a Start menu shortcut and can be uninstalled from *Settings → Apps*. |
 | **`Workspace-x.y.exe`** | Portable. A single file: double-click and you're done. |
 
-> The app isn't digitally signed yet, so Windows may show a SmartScreen warning. Click **More info → Run anyway**. To check that your download wasn't modified, compare it with `SHA256SUMS.txt` from the same release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
+> The app isn't digitally signed, so Windows may show a SmartScreen warning. Click **More info → Run anyway**. To check that your download wasn't modified, compare it with `SHA256SUMS.txt` from the same release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
 >
 > You don't need to run Workspace as administrator. If you do, it asks before activating a workspace, because everything it opens would also run as administrator.
 
@@ -71,15 +71,6 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 The build runs the automated tests first (`dotnet test` runs them on their own). The files and their SHA-256 checksums end up in `dist\`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md) (in Spanish).
-
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-- Committer, reviewer and approver: [Tadeuskk](https://github.com/Tadeuskk)
-- Signed files are built automatically from this repository with [GitHub Actions](.github/workflows/build.yml).
-
-**Privacy policy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it (for example, by opening a link they added to a workspace).
 
 ---
 

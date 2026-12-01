@@ -46,7 +46,7 @@ En [**Releases**](https://github.com/Tadeuskk/workspace/releases/latest) hay dos
 | **`Workspace-Setup-x.y.exe`** | Instalador. Te deja elegir idioma, crea el acceso en el menú Inicio y se desinstala desde *Configuración → Aplicaciones*. |
 | **`Workspace-x.y.exe`** | Portable. Un solo archivo: doble clic y listo. |
 
-> Como el programa todavía no está firmado digitalmente, Windows puede mostrar un aviso de SmartScreen. Tocá **Más información → Ejecutar de todas formas**. Para comprobar que la descarga no fue modificada, comparala con `SHA256SUMS.txt` de la misma Release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
+> Como el programa no está firmado digitalmente, Windows puede mostrar un aviso de SmartScreen. Tocá **Más información → Ejecutar de todas formas**. Para comprobar que la descarga no fue modificada, comparala con `SHA256SUMS.txt` de la misma Release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
 >
 > No hace falta ejecutar Workspace como administrador. Si lo hacés, te pregunta antes de activar un espacio, porque todo lo que abra también tendría permisos de administrador.
 
@@ -71,15 +71,6 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 Primero corre las pruebas automáticas (`dotnet test` las corre solas). Los archivos y sus huellas SHA-256 quedan en `dist\`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
-
-## Firma de código (Code signing policy)
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-- Autor, revisor y quien aprueba cada firma: [Tadeuskk](https://github.com/Tadeuskk)
-- Los archivos que se firman se compilan automáticamente desde este repositorio con [GitHub Actions](.github/workflows/build.yml).
-
-**Privacidad:** este programa no envía información a ningún otro sistema conectado a la red, salvo que la persona que lo usa lo pida (por ejemplo, al abrir un enlace que agregó a un espacio).
 
 ---
 

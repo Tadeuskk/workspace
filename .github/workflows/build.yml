@@ -1,11 +1,11 @@
 # Compila y prueba Workspace en los servidores de GitHub.
 # - En cada push a main y en cada pull request: compila y corre las pruebas automáticas.
 # - Al subir una etiqueta de versión (v2.2, v2.2.1...) o a mano desde Actions: además genera la portable,
-#   el instalador y SHA256SUMS.txt (lo pide SignPath para poder firmar).
-# - Con una etiqueta, crea un BORRADOR de Release con esos archivos: se revisa, se firma y recién ahí se publica.
+#   el instalador y SHA256SUMS.txt.
+# - Con una etiqueta, crea un BORRADOR de Release con esos archivos: se revisa y recién ahí se publica.
 #
 # Las acciones están fijadas por su commit (SHA), no por la etiqueta: así nadie puede cambiar lo que se ejecuta
-# en el proceso que genera los archivos firmados. Dependabot avisa cuando hay versiones nuevas.
+# en el proceso que genera los archivos que se publican. Dependabot avisa cuando hay versiones nuevas.
 name: Compilar
 
 on:
@@ -73,4 +73,4 @@ jobs:
         run: |
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft \
             --title "Workspace ${TAG#v}" \
-            --notes "Borrador creado automáticamente. Antes de publicarlo: firmar los .exe con SignPath y completar las notas con CHANGELOG.md. Las huellas SHA-256 están en SHA256SUMS.txt."
+            --notes "Borrador creado automáticamente. Antes de publicarlo, completar las notas con CHANGELOG.md. Las huellas SHA-256 están en SHA256SUMS.txt."
