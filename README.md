@@ -4,7 +4,7 @@
 
 **Tus apps, en su lugar, con un solo atajo.**
 
-[English](README.en.md) · [Descargar](https://github.com/Tadeuskk/workspace-launcher/releases/latest)
+[English](README.en.md) · [Descargar](https://github.com/Tadeuskk/workspace/releases/latest)
 
 <img src="docs/principal-oscuro.png" alt="Workspace en modo oscuro" width="760">
 
@@ -33,11 +33,11 @@
 
 Workspace pesa **1,4 MB** y usa unos **40 MB de RAM** con la ventana abierta (y casi nada cuando queda en la bandeja). No necesitás instalar nada extra: funciona con lo que ya trae Windows 10 y 11.
 
-Tampoco se conecta a internet ni junta datos. Tus espacios quedan guardados en tu PC, en `%APPDATA%\Workspace Launcher\workspaces.json`, y desde Configuración podés exportarlos para pasarlos a otra computadora.
+Tampoco se conecta a internet ni junta datos. Tus espacios quedan guardados en tu PC, en `%APPDATA%\Workspace\workspaces.json`, y desde Configuración podés exportarlos para pasarlos a otra computadora.
 
 ## Descargar
 
-En [**Releases**](https://github.com/Tadeuskk/workspace-launcher/releases/latest) hay dos opciones:
+En [**Releases**](https://github.com/Tadeuskk/workspace/releases/latest) hay dos opciones:
 
 | | |
 |---|---|
@@ -67,6 +67,15 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 Los archivos quedan en `dist\`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
+
+## Firma de código (Code signing policy)
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- Autor, revisor y quien aprueba cada firma: [Tadeuskk](https://github.com/Tadeuskk)
+- Los archivos que se firman se compilan automáticamente desde este repositorio con [GitHub Actions](.github/workflows/build.yml).
+
+**Privacidad:** este programa no envía información a ningún otro sistema conectado a la red, salvo que la persona que lo usa lo pida (por ejemplo, al abrir un enlace que agregó a un espacio).
 
 ---
 

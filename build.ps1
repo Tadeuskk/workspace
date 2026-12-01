@@ -9,7 +9,7 @@
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$proj = Join-Path $root 'src\WorkspaceLauncher\WorkspaceLauncher.csproj'
+$proj = Join-Path $root 'src\Workspace\Workspace.csproj'
 
 [xml]$xml = Get-Content $proj
 $version = @($xml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
@@ -45,7 +45,7 @@ if (-not $iscc) {
   return
 }
 
-& $iscc "/DAppVersion=$short" (Join-Path $root 'installer\WorkspaceLauncher.iss')
+& $iscc "/DAppVersion=$short" (Join-Path $root 'installer\Workspace.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Falló la creación del instalador.' }
 $setup = Join-Path $dist "Workspace-Setup-$short.exe"
 Write-Host ("Instalador: dist\Workspace-Setup-$short.exe ({0:N1} MB)" -f ((Get-Item $setup).Length / 1MB)) -ForegroundColor Green

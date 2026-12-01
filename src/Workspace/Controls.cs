@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>Mini monitor que dibuja dónde quedará cada ventana del espacio.</summary>
     public sealed class MonitorPreview : FrameworkElement

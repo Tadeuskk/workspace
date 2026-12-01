@@ -5,7 +5,7 @@ using System.Windows.Data;
 using System.Windows.Markup;
 using Microsoft.Win32;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>
     /// Idiomas de la interfaz. Cada texto se escribe en español en el código y ese mismo texto

@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>
     /// Modo oscuro y modo claro, con la estética de Windows 11 (Fluent) y el color de acento que el usuario

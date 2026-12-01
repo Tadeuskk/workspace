@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>
     /// Traducciones: texto en español (tal como está en el código) → texto en inglés.
@@ -261,9 +261,7 @@ namespace WorkspaceLauncher
             ["Cerrar programas antes de empezar"] = "Close programs before starting",
 
             // ---- Espacios de ejemplo ----
-            ["Estudio"] = "Study",
-            ["PDF en Edge"] = "PDF in Edge",
-            ["Modo Gaming"] = "Gaming Mode",
+            ["Mi primer espacio"] = "My first workspace",
         };
     }
 }

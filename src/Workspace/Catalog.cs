@@ -4,7 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows.Media;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>Opción de una lista (clave + texto). El texto se traduce y se actualiza al cambiar el idioma.</summary>
     public sealed class Option : INotifyPropertyChanged
@@ -148,7 +148,7 @@ namespace WorkspaceLauncher
                 new Example("Steam: juego por ID (ej. Rocket League)", "steam://rungameid/252950"),
                 new Example("Spotify (abrir)", "spotify:"),
                 new Example("Spotify: lista de reproducción", "spotify:playlist:ID_DE_LA_LISTA"),
-                new Example("Epic Games Launcher", "com.epicgames.launcher://apps"),
+                new Example("Epic Games", "com.epicgames.launcher://apps"),
             },
         };
 

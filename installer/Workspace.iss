@@ -6,7 +6,7 @@
 #endif
 
 [Setup]
-; Mismo AppId de siempre: así instala encima de las versiones anteriores (antes llamadas "Workspace Launcher").
+; Mismo AppId de siempre: así reemplaza a las versiones anteriores y no quedan dos instaladas.
 AppId={{6E1F2B7C-3A4D-4C8E-9F21-7B5D0A9C3E14}
 AppName=Workspace
 AppVersion={#AppVersion}
@@ -14,10 +14,11 @@ AppVerName=Workspace {#AppVersion}
 AppPublisher=Tadeuskk
 UninstallDisplayName=Workspace
 UninstallDisplayIcon={app}\Workspace.exe
-; Instalaciones nuevas van a ...\Programs\Workspace; al actualizar se usa la carpeta que ya existía.
+; Siempre se propone ...\Programs\Workspace (aunque una versión anterior estuviera en otra carpeta).
 DefaultDirName={localappdata}\Programs\Workspace
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
-; Siempre se puede elegir la carpeta de instalación (al actualizar aparece la que ya se usaba).
+; Siempre se puede elegir la carpeta de instalación.
 DisableDirPage=no
 PrivilegesRequired=lowest
 ; Windows 10 1903 o más nuevo: desde ahí .NET Framework 4.8 ya viene incluido, no hay que instalar nada.
@@ -26,7 +27,7 @@ MinVersion=10.0.18362
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=Workspace-Setup-{#AppVersion}
-SetupIconFile=..\src\WorkspaceLauncher\Assets\icon.ico
+SetupIconFile=..\src\Workspace\Assets\icon.ico
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -54,8 +55,7 @@ english.DeleteData=Do you also want to delete your saved workspaces?%n%nIf you c
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:Shortcuts}"
 
 [InstallDelete]
-; Restos de versiones anteriores, cuando el programa se llamaba "Workspace Launcher".
-Type: files; Name: "{app}\WorkspaceLauncher.exe"
+; Accesos directos que dejaban las versiones anteriores (con el nombre anterior del programa).
 Type: files; Name: "{autoprograms}\Workspace Launcher.lnk"
 Type: files; Name: "{autodesktop}\Workspace Launcher.lnk"
 
@@ -82,39 +82,67 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/IM Workspace.exe /F"; Flags: runhi
 [Code]
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  UninstKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1F2B7C-3A4D-4C8E-9F21-7B5D0A9C3E14}_is1';
 
-// Antes de instalar: cerrar la versión anterior si está abierta (su .exe tenía otro nombre).
+var
+  OldAppDir: String;
+
+// Nombres de carpeta que usaban las versiones anteriores (solo esas se borran, por seguridad).
+function IsOldFolderName(Dir: String): Boolean;
+var
+  Name: String;
+begin
+  Name := Lowercase(ExtractFileName(RemoveBackslashUnlessRoot(Dir)));
+  Result := ((Name = 'workspacelauncher') or (Name = 'workspace launcher'))
+    and (FileExists(AddBackslash(Dir) + 'unins000.exe') or FileExists(AddBackslash(Dir) + 'Workspace.exe'));
+end;
+
+// Antes de instalar: cerrar el programa si está abierto y anotar dónde estaba instalada la versión anterior.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM Workspace.exe /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM WorkspaceLauncher.exe /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  OldAppDir := '';
+  if RegQueryStringValue(HKCU, UninstKey, 'Inno Setup: App Path', OldAppDir) then
+    if (not IsOldFolderName(OldAppDir)) or (CompareText(RemoveBackslashUnlessRoot(OldAppDir), RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) = 0) then
+      OldAppDir := '';
   Result := '';
 end;
 
-// Después de instalar: si "Iniciar con Windows" estaba activo con el nombre viejo, pasarlo al nuevo .exe.
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Old: String;
 begin
+  Old := '';
   if CurStep = ssPostInstall then
+  begin
+    // "Iniciar con Windows" con el nombre viejo: se pasa al nombre y la carpeta nuevos.
     if RegQueryStringValue(HKCU, RunKey, 'Workspace Launcher', Old) then
-    begin
       RegDeleteValue(HKCU, RunKey, 'Workspace Launcher');
+    if (Old <> '') or RegValueExists(HKCU, RunKey, 'Workspace') then
       RegWriteStringValue(HKCU, RunKey, 'Workspace', '"' + ExpandConstant('{app}\Workspace.exe') + '" --hidden');
-    end;
+    // Carpeta del programa de la versión anterior (solo el programa; los espacios están en otra carpeta).
+    if (OldAppDir <> '') and DirExists(OldAppDir) then
+      DelTree(OldAppDir, True, True, True);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  DataDir: String;
+  DataDir, OldDataDir: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    // La carpeta de datos conserva el nombre antiguo a propósito (la comparten todas las versiones).
-    DataDir := ExpandConstant('{userappdata}\Workspace Launcher');
-    if DirExists(DataDir) and (not UninstallSilent) then
+    DataDir := ExpandConstant('{userappdata}\Workspace');
+    // Por si la app nunca se abrió después de actualizar y los espacios siguen en la carpeta vieja.
+    OldDataDir := ExpandConstant('{userappdata}\Workspace Launcher');
+    if (DirExists(DataDir) or DirExists(OldDataDir)) and (not UninstallSilent) then
       if MsgBox(CustomMessage('DeleteData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      begin
         DelTree(DataDir, True, True, True);
+        DelTree(OldDataDir, True, True, True);
+      end;
   end;
 end;

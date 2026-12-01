@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Windows.Input;
 using System.Windows.Interop;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>Atajos de teclado globales con RegisterHotKey (funcionan aunque la ventana esté oculta).</summary>
     public sealed class HotkeyManager

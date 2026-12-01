@@ -1,7 +1,7 @@
-<Application x:Class="WorkspaceLauncher.App"
+<Application x:Class="Workspace.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:WorkspaceLauncher"
+             xmlns:local="clr-namespace:Workspace"
              ShutdownMode="OnExplicitShutdown">
   <Application.Resources>
 

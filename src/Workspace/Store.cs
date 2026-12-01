@@ -7,17 +7,38 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Win32;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>
-    /// Guarda y carga los espacios en %APPDATA%\Workspace Launcher\workspaces.json.
-    /// La carpeta conserva el nombre antiguo a propósito: así cualquier versión encuentra los mismos espacios.
-    /// Es la misma ruta y el mismo formato que la versión 1 (Electron), así que los espacios se conservan.
+    /// Guarda y carga los espacios en %APPDATA%\Workspace\workspaces.json.
+    /// El formato es el mismo de siempre, así que los espacios de versiones anteriores se conservan.
     /// </summary>
     public static class Store
     {
-        public static string Dir => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Workspace Launcher");
+        static string AppDataDir => Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        public static string Dir => System.IO.Path.Combine(AppDataDir, "Workspace");
         public static string FilePath => System.IO.Path.Combine(Dir, "workspaces.json");
+        // Carpeta que usaban las versiones anteriores (cuando el programa tenía otro nombre).
+        static string OldDir => System.IO.Path.Combine(AppDataDir, "Workspace" + " Launcher");
+
+        /// <summary>Si quedaron los espacios en la carpeta vieja, se mueven a la nueva (sin borrar nada).</summary>
+        static void MoveOldFolder()
+        {
+            try
+            {
+                if (!Directory.Exists(OldDir)) return;
+                if (!Directory.Exists(Dir)) { Directory.Move(OldDir, Dir); return; }
+                // La carpeta nueva ya existe: se copian los archivos que falten y se quita la vieja solo si quedó todo copiado.
+                foreach (var f in Directory.GetFiles(OldDir))
+                {
+                    var dest = System.IO.Path.Combine(Dir, System.IO.Path.GetFileName(f));
+                    if (!File.Exists(dest)) File.Copy(f, dest);
+                }
+                if (Directory.GetFiles(OldDir).All(f => File.Exists(System.IO.Path.Combine(Dir, System.IO.Path.GetFileName(f)))))
+                    Directory.Delete(OldDir, true);
+            }
+            catch { } // si algo falla, la carpeta vieja queda intacta y se intenta de nuevo la próxima vez
+        }
 
         static readonly JsonSerializerOptions Options = new()
         {
@@ -32,6 +53,7 @@ namespace WorkspaceLauncher
 
         public static AppData Load()
         {
+            MoveOldFolder();
             if (File.Exists(FilePath))
             {
                 try
@@ -103,13 +125,11 @@ namespace WorkspaceLauncher
         static AppData Defaults()
         {
             var d = new AppData();
-            // Espacios que ve una persona la primera vez que abre la app (si ya tiene workspaces.json, no se usan).
-            d.Profiles.Add(Make(Loc.T("Estudio"), "📚", "#7ee787", "Ctrl+Alt+1", new List<string>(),
-                new WorkspaceItem { Type = "app", Label = "VS Code", Path = @"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe", Args = "{ultimo}", Layout = "left", Remember = true, Exts = Catalog.CodeExts },
-                new WorkspaceItem { Type = "app", Label = Loc.T("PDF en Edge"), Path = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", Args = "--new-window {ultimo}", Layout = "right", Remember = true, Exts = "pdf" }));
-            d.Profiles.Add(Make(Loc.T("Modo Gaming"), "🎮", "#ff7b72", "Ctrl+Alt+2", new List<string> { "chrome.exe", "msedge.exe" },
-                new WorkspaceItem { Type = "uri", Label = "Steam", Path = "steam://open/main", Layout = "max" },
-                new WorkspaceItem { Type = "uri", Label = "Spotify", Path = "spotify:", Layout = "none" }));
+            // Lo que ve una persona la primera vez que abre la app (si ya tiene workspaces.json, no se usa).
+            // Un solo ejemplo con cosas que trae cualquier Windows, fácil de cambiar o borrar.
+            d.Profiles.Add(Make(Loc.T("Mi primer espacio"), "📝", "#4cc2ff", "Ctrl+Alt+1", new List<string>(),
+                new WorkspaceItem { Type = "folder", Label = Loc.T("Documentos"), Path = @"%USERPROFILE%\Documents", Layout = "left" },
+                new WorkspaceItem { Type = "app", Label = Loc.T("Bloc de notas"), Path = "notepad.exe", Layout = "right" }));
             return d;
         }
 
@@ -126,7 +146,7 @@ namespace WorkspaceLauncher
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string ValueName = "Workspace";
-        const string OldValueName = "Workspace Launcher"; // nombre que usaban las versiones anteriores
+        const string OldValueName = "Workspace" + " Launcher"; // nombre que usaban las versiones anteriores
 
         public static void Apply(bool on)
         {

@@ -3,12 +3,12 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     public partial class App : Application
     {
-        const string MutexName = @"Local\WorkspaceLauncher.Instance";
-        const string ShowEventName = @"Local\WorkspaceLauncher.Show";
+        const string MutexName = @"Local\Workspace.Instance";
+        const string ShowEventName = @"Local\Workspace.Show";
 
         Mutex mutex;
         EventWaitHandle showEvent;

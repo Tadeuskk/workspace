@@ -4,7 +4,7 @@
 
 **Your apps, in place, with a single shortcut.**
 
-[Español](README.md) · [Download](https://github.com/Tadeuskk/workspace-launcher/releases/latest)
+[Español](README.md) · [Download](https://github.com/Tadeuskk/workspace/releases/latest)
 
 <img src="docs/main-dark.png" alt="Workspace in dark mode" width="760">
 
@@ -33,11 +33,11 @@ Every time you sit down to study, code or play, do you go through the same ritua
 
 Workspace is **1.4 MB** and uses about **40 MB of RAM** with the window open (and almost nothing while it sits in the tray). You don't need to install anything else: it runs on what Windows 10 and 11 already include.
 
-It doesn't connect to the internet or collect any data either. Your workspaces stay on your PC, in `%APPDATA%\Workspace Launcher\workspaces.json`, and you can export them from Settings to move them to another computer.
+It doesn't connect to the internet or collect any data either. Your workspaces stay on your PC, in `%APPDATA%\Workspace\workspaces.json`, and you can export them from Settings to move them to another computer.
 
 ## Download
 
-[**Releases**](https://github.com/Tadeuskk/workspace-launcher/releases/latest) has two options:
+[**Releases**](https://github.com/Tadeuskk/workspace/releases/latest) has two options:
 
 | | |
 |---|---|
@@ -67,6 +67,15 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 The files end up in `dist\`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md) (in Spanish).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- Committer, reviewer and approver: [Tadeuskk](https://github.com/Tadeuskk)
+- Signed files are built automatically from this repository with [GitHub Actions](.github/workflows/build.yml).
+
+**Privacy policy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it (for example, by opening a link they added to a workspace).
 
 ---
 

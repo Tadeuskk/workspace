@@ -9,7 +9,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     public partial class MainWindow : Window
     {

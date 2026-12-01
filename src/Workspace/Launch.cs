@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     public readonly record struct Check(bool Ok, string Message);
 

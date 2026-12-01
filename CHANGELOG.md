@@ -3,6 +3,10 @@
 Formato de versiones: cambio chico → `x.y.Z`, función nueva → `x.Y.0`, reescritura o cambio de formato de datos → `X.0.0`.
 
 ## 2.1
+- Los espacios ahora se guardan en `%APPDATA%\Workspace`. Al abrir la app, los de la carpeta anterior se mueven solos; no se pierde nada.
+- El instalador instala en `...\Programs\Workspace` y, al actualizar, borra la carpeta del programa de la versión anterior (los espacios no se tocan).
+- Al instalar por primera vez hay un solo espacio de ejemplo, con cosas que trae cualquier Windows (Documentos y Bloc de notas), en lugar de ejemplos con programas que quizá no tengas.
+- El enlace a GitHub ahora es github.com/Tadeuskk/workspace.
 - Estilo nuevo inspirado en Configuración de Windows 11: usa el color de acento de Windows, interruptores en la configuración, esquinas y tipografía como las del sistema. En modo claro las tarjetas de los espacios son gris claro.
 - Editor más legible: cada campo tiene su etiqueta, se quitó «Argumentos» y «Activar ahora» está debajo de la vista previa.
 - El instalador siempre deja elegir la carpeta de instalación.

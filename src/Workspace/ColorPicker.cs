@@ -7,7 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>
     /// Selector de color propio de la app (reemplaza al selector antiguo de Windows).

@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     public sealed record RunResult(List<string> Errors, List<string> Warnings, bool Cancelled);
 

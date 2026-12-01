@@ -10,7 +10,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
-    <RootNamespace>WorkspaceLauncher</RootNamespace>
+    <RootNamespace>Workspace</RootNamespace>
     <AssemblyName>Workspace</AssemblyName>
     <Product>Workspace</Product>
     <Description>Activa espacios de trabajo con un clic: abre apps, carpetas y enlaces y acomoda las ventanas.</Description>

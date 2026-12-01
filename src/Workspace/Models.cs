@@ -8,7 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using System.Windows.Media;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     public abstract class Observable : INotifyPropertyChanged
     {

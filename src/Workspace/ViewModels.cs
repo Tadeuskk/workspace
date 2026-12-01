@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     public sealed class StepVM : Observable
     {

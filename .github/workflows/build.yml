@@ -1,0 +1,37 @@
+# Compila Workspace en los servidores de GitHub (lo pide SignPath para poder firmar).
+# Se ejecuta al subir una etiqueta de versión (v2.1, v2.1.3...) o a mano desde la pestaña Actions.
+name: Compilar
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Instalar Inno Setup (para el instalador)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Compilar portable e instalador
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Guardar los archivos
+        uses: actions/upload-artifact@v4
+        with:
+          name: Workspace
+          path: dist/*.exe
+          if-no-files-found: error

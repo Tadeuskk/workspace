@@ -12,7 +12,7 @@ namespace System.Runtime.CompilerServices
     internal static class IsExternalInit { }
 }
 
-namespace WorkspaceLauncher
+namespace Workspace
 {
     /// <summary>Equivalentes de funciones de .NET moderno que no existen en .NET Framework 4.8.</summary>
     public static class Compat
