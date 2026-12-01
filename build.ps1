@@ -69,5 +69,6 @@ else {
 
 # Huellas SHA-256: se publican junto a los archivos para que cualquiera pueda comprobar que la descarga no fue modificada.
 $sums = $files | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $_ -Leaf) }
-Set-Content -Path (Join-Path $dist 'SHA256SUMS.txt') -Value $sums -Encoding ASCII
+# Con saltos de línea de Linux: así también funciona "sha256sum -c SHA256SUMS.txt" (Linux, macOS, Git Bash).
+[IO.File]::WriteAllText((Join-Path $dist 'SHA256SUMS.txt'), (($sums -join "`n") + "`n"), (New-Object Text.ASCIIEncoding))
 Write-Host 'Huellas: dist\SHA256SUMS.txt' -ForegroundColor Green
