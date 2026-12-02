@@ -21,7 +21,7 @@ Every time you sit down to study, code or play, do you go through the same ritua
 - 🚀 **Opens everything at once**: programs, folders, websites and links like `steam://` or `spotify:`.
 - 🪟 **Arranges every window**: full screen, halves or quarters, on the monitor you choose, without covering the taskbar.
 - ⌨️ **Global shortcuts**: they work even when the window is closed. Workspace waits quietly in the tray.
-- 📄 **Remembers your last file**: for example, it opens VS Code with the last code you touched and Edge with the last PDF.
+- 📄 **Picks up where you left off**: VS Code comes back with your folder and open files, the browser can bring back last time's tabs, and other apps open with the last file you used (for example, the last PDF).
 - 🧹 **Frees up memory**: optionally closes the apps that get in the way first (great for gaming).
 - 🌗 **Feels like part of Windows**: light and dark mode, your accent color, and English or Spanish. By default it follows your Windows settings.
 

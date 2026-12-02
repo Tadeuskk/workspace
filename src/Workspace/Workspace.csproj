@@ -15,7 +15,7 @@
     <AssemblyName>Workspace</AssemblyName>
     <Product>Workspace</Product>
     <Description>Activa espacios de trabajo con un clic: abre apps, carpetas y enlaces y acomoda las ventanas.</Description>
-    <Version>2.2.0</Version>
+    <Version>2.3.0</Version>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SatelliteResourceLanguages>es</SatelliteResourceLanguages>

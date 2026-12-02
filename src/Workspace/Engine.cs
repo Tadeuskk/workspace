@@ -138,7 +138,7 @@ namespace Workspace
                 // 1) Recordar los archivos usados desde la última activación
                 DateTime since = profile.LastActivated is long last ? DateTimeOffset.FromUnixTimeMilliseconds(last).UtcDateTime : DateTime.MinValue;
                 var wanted = items
-                    .Where(i => i.Type == ItemTypes.App && i.Remember && !string.IsNullOrWhiteSpace(i.Exts))
+                    .Where(i => i.Type == ItemTypes.App && i.Remember && !string.IsNullOrWhiteSpace(i.Exts) && !Launch.RestoresOwnSession(i.Path))
                     .Select(i => (Id: i.Id, Exts: Catalog.ParseExts(i.Exts)))
                     .ToList();
                 var found = wanted.Count == 0 ? new Dictionary<string, string>() : await Task.Run(() => desktop.RecentFiles(wanted, since));

@@ -221,6 +221,7 @@ namespace Workspace
                 foreach (var i in p.Items.Where(x => x.Enabled))
                 {
                     var args = string.IsNullOrWhiteSpace(i.Args) ? "" : "  " + i.Args.Trim();
+                    if (i.IsUrl && i.RestoreTabs) args += "  " + Loc.T("(recupera las pestañas de la última vez)");
                     Line($"   • {i.Path}{args}");
                 }
                 var kill = Launch.NormalizeKill(p.Kill);

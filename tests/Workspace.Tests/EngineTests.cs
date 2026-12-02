@@ -65,7 +65,15 @@ namespace Workspace.Tests
             return exeNames.ToDictionary(n => n, n => KillResult.Absent);
         }
 
-        public Dictionary<string, string> RecentFiles(List<(string Id, HashSet<string> Exts)> wanted, DateTime sinceUtc) => new Dictionary<string, string>();
+        /// <summary>Elementos para los que el motor buscó el último archivo. Si hay respuesta, se da a todos.</summary>
+        public List<string> RecentRequests = new List<string>();
+        public string RecentAnswer;
+
+        public Dictionary<string, string> RecentFiles(List<(string Id, HashSet<string> Exts)> wanted, DateTime sinceUtc)
+        {
+            lock (gate) RecentRequests.AddRange(wanted.Select(w => w.Id));
+            return RecentAnswer == null ? new Dictionary<string, string>() : wanted.ToDictionary(w => w.Id, w => RecentAnswer);
+        }
     }
 
     public class EngineTests
@@ -202,6 +210,20 @@ namespace Workspace.Tests
 
             Assert.Equal(new[] { "chrome.exe" }, desk.KillRequests);
             Assert.Contains(result.Warnings, w => w.Contains("explorer.exe") && w.Contains("csrss.exe"));
+        }
+
+        [Fact]
+        public void VSCode_NoRecuerdaElUltimoArchivo_LasDemasAppsSi()
+        {
+            // VS Code recupera solo su carpeta y sus archivos: no se le busca ni se le cambia el «último archivo».
+            var desk = new FakeDesktop { RecentAnswer = @"C:\apuntes\tema1.pdf" };
+            var code = new WorkspaceItem { Type = ItemTypes.App, Path = @"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe", Layout = "none", Remember = true, Exts = "py,md", LastFile = @"C:\viejo\README.md" };
+            var lector = new WorkspaceItem { Type = ItemTypes.App, Path = "fakeapp", Layout = "none", Remember = true, Exts = "pdf" };
+            var ui = new ProgressVM { Quiet = true };
+            OnOneThread(() => new ActivationEngine(desk).RunAsync(MakeProfile(code, lector), ui));
+            Assert.Equal(new[] { lector.Id }, desk.RecentRequests);
+            Assert.Equal(@"C:\viejo\README.md", code.LastFile);
+            Assert.Equal(@"C:\apuntes\tema1.pdf", lector.LastFile);
         }
 
         [Fact]

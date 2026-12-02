@@ -2,6 +2,13 @@
 
 Formato de versiones: cambio chico → `x.y.Z`, función nueva → `x.Y.0`, reescritura o cambio de formato de datos → `X.0.0`.
 
+## 2.3
+El formato de `workspaces.json` no cambia: la 2.3 lee y escribe el mismo archivo que la 2.2 (solo agrega `"restoreTabs": true` en las URL que usan la opción nueva; la 2.2 lo ignora).
+
+**Retomar donde lo dejaste**
+- VS Code ya no pierde tu carpeta: antes se le pasaba un «último archivo» sacado de Recientes de Windows (que muchas veces ni siquiera era el que estabas usando), y al recibir un archivo VS Code abría solo ese, sin la carpeta, y además olvidaba la sesión anterior. Ahora se abre sin archivo y recupera solo la carpeta y los archivos que tenías abiertos. Si ya estaba abierto, se usa esa ventana en lugar de abrir otra vacía. Vale también para VS Code Insiders y VSCodium. El `{ultimo}` que quedaba en sus argumentos se quita solo al abrir la app, así el apartado «Argumentos» ya no aparece si no tiene nada más.
+- Nueva opción en los elementos «URL web»: **Recuperar las pestañas de la última vez**. Si el navegador está cerrado, se abren las pestañas que tenías al cerrarlo (aunque el navegador esté configurado para abrir una pestaña nueva al iniciar) en lugar de la dirección, así no se acumula una copia en cada activación. Si ya está abierto, se abre la dirección como siempre. Funciona con Edge, Chrome y Brave (Firefox no lo permite).
+
 ## 2.2
 El formato de `workspaces.json` no cambia: la 2.2 lee y escribe el mismo archivo que la 2.1.
 

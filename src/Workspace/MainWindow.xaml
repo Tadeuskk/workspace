@@ -512,6 +512,11 @@
                             <TextBlock Text="{local:T 'Se abre en una ventana nueva para poder acomodarla.'}" Style="{StaticResource Hint}"
                                        VerticalAlignment="Bottom" Margin="14,0,0,8"/>
                           </DockPanel>
+                          <StackPanel Margin="0,12,0,0" Visibility="{Binding CanRestoreTabs, Converter={StaticResource BoolVis}}">
+                            <CheckBox Content="{local:T 'Recuperar las pestañas de la última vez'}" IsChecked="{Binding RestoreTabs}"/>
+                            <TextBlock Style="{StaticResource Hint}" Margin="30,6,0,0"
+                                       Text="{local:T 'Si el navegador está cerrado, se abren las pestañas que tenías al cerrarlo, en lugar de la dirección. Si ya está abierto, se abre la dirección. Funciona con Edge, Chrome y Brave.'}"/>
+                          </StackPanel>
 
                           <TextBlock Text="{local:T 'Posición de la ventana'}" Style="{StaticResource FieldLabel}" Margin="0,14,0,8"/>
                           <ListBox Style="{StaticResource LayoutPicker}" ItemsSource="{x:Static local:Catalog.Layouts}"
@@ -520,7 +525,10 @@
                           <Border Margin="0,8,0,0" Padding="0,14,0,0" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0"
                                   Visibility="{Binding IsApp, Converter={StaticResource BoolVis}}">
                             <StackPanel>
-                              <CheckBox Content="{local:T 'Abrir con el último archivo que usaste'}" IsChecked="{Binding Remember}"/>
+                              <CheckBox Content="{local:T 'Abrir con el último archivo que usaste'}" IsChecked="{Binding Remember}"
+                                        Visibility="{Binding ShowRemember, Converter={StaticResource BoolVis}}"/>
+                              <TextBlock Style="{StaticResource Hint}" Visibility="{Binding IsSessionEditor, Converter={StaticResource BoolVis}}"
+                                         Text="{local:T 'VS Code vuelve a abrir solo la carpeta y los archivos que tenías abiertos. Si ya está abierto, se usa esa ventana.'}"/>
                               <StackPanel Margin="30,10,0,0" Visibility="{Binding ShowRememberDetails, Converter={StaticResource BoolVis}}">
                                 <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
                                            Text="{local:T 'La app se abre con el archivo más reciente de esos tipos que abriste desde la última activación. Si no hay ninguno, usa el archivo por defecto o se abre sin archivo.'}"/>

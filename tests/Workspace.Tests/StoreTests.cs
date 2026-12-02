@@ -120,12 +120,40 @@ namespace Workspace.Tests
         }
 
         [Fact]
+        public void RecuperarPestanas_SeGuardaYSeLee_YSoloSeEscribeSiEstaActivado()
+        {
+            var d = Store.FromJson(V21File);
+            Assert.False(d.Profiles[0].Items[1].RestoreTabs);
+            Assert.DoesNotContain("restoreTabs", Store.ToJson(d)); // el archivo de quien no lo usa queda igual que antes
+
+            d.Profiles[0].Items[1].RestoreTabs = true;
+            var text = Store.ToJson(d);
+            Assert.Contains("\"restoreTabs\": true", text);
+            var again = Store.FromJson(text);
+            Assert.True(again.Profiles[0].Items[1].RestoreTabs);
+            Assert.False(again.Profiles[0].Items[0].RestoreTabs);
+            Assert.Equal(text, Store.ToJson(again));
+        }
+
+        [Fact]
         public void EscribeConElMismoOrdenYSangriaQueLaVersion21()
         {
             // Mismo orden de campos, sangría y escapes que antes. Única diferencia: la 2.1 escribía los emoji
             // como 📚 y ahora van tal cual (más legible). Las dos formas se leen igual.
-            var normalized = V21File.Replace("\r\n", "\n");
+            // Desde la 2.3, el «{ultimo}» de VS Code se quita al leer (ver SeQuitaElUltimoDeVSCode).
+            var normalized = V21File.Replace("\r\n", "\n").Replace(@"""args"": ""{ultimo}""", @"""args"": """"");
             Assert.Equal(normalized, Store.ToJson(Store.FromJson(V21File)).Replace("\r\n", "\n"));
+        }
+
+        [Theory]
+        [InlineData(@"%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe", "{ultimo}", "")]
+        [InlineData("code", "--new-window {ultimo} --verbose", "--new-window --verbose")]
+        [InlineData("code", "--verbose", "--verbose")]
+        [InlineData("notepad.exe", "{ultimo}", "{ultimo}")] // las demás apps sí usan el último archivo: no se toca
+        public void SeQuitaElUltimoDeVSCode(string path, string args, string expected)
+        {
+            var json = @"{ ""version"": 3, ""profiles"": [ { ""items"": [ { ""type"": ""app"", ""path"": """ + path + @""", ""args"": """ + args + @""" } ] } ] }";
+            Assert.Equal(expected, Store.FromJson(json).Profiles[0].Items[0].Args);
         }
 
         [Fact]

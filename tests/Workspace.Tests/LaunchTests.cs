@@ -78,6 +78,60 @@ namespace Workspace.Tests
         }
 
         [Theory]
+        [InlineData(@"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe", true)]
+        [InlineData(@"C:\Program Files\Microsoft VS Code Insiders\Code - Insiders.exe", true)]
+        [InlineData(@"C:\Program Files\VSCodium\VSCodium.exe", true)]
+        [InlineData("code", true)]
+        [InlineData("CODE.EXE", true)]
+        [InlineData(@"C:\Programas\Microsoft VS Code\bin\code.cmd", false)]
+        [InlineData(@"C:\Atajos\Code.lnk", false)]
+        [InlineData("notepad.exe", false)]
+        [InlineData(@"C:\x\Codex.exe", false)]
+        [InlineData("", false)]
+        [InlineData(@"C:\a|b<c>.exe", false)] // caracteres no válidos mientras se escribe: no debe fallar
+        public void ReconoceVSCode(string path, bool expected) => Assert.Equal(expected, Launch.RestoresOwnSession(path));
+
+        [Fact]
+        public void VSCode_NoRecibeElUltimoArchivo_ParaRecuperarSuCarpeta()
+        {
+            // Si VS Code recibe un archivo al arrancar, abre solo ese archivo sin la carpeta y pierde la sesión anterior.
+            var file = Path.GetTempFileName();
+            try
+            {
+                var it = new WorkspaceItem { Type = ItemTypes.App, Path = @"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe", Args = "{ultimo}", Remember = true, LastFile = file, Fallback = file };
+                var (args, used) = Launch.ResolveArgs(it);
+                Assert.Equal("", used);
+                Assert.Equal("--reuse-window", args); // si ya está abierto, usa esa ventana en lugar de abrir otra vacía
+            }
+            finally { File.Delete(file); }
+        }
+
+        [Fact]
+        public void VSCode_ConArgumentosPropios_SeRespetan()
+        {
+            var it = new WorkspaceItem { Type = ItemTypes.App, Path = "code", Args = "\"C:\\Mi proyecto\"" };
+            Assert.Equal("\"C:\\Mi proyecto\"", Launch.ResolveArgs(it).Args);
+        }
+
+        [Theory]
+        // Navegador cerrado y opción activada: se recuperan las pestañas y la dirección no se agrega (no se acumulan copias).
+        [InlineData("msedge", true, false, "--restore-last-session")]
+        [InlineData("chrome", true, false, "--restore-last-session")]
+        [InlineData("brave", true, false, "--restore-last-session")]
+        // Navegador ya abierto: la opción no tendría efecto, se abre la dirección en una ventana nueva.
+        [InlineData("msedge", true, true, "--new-window \"https://eva.example/\"")]
+        // Sin la opción: como siempre.
+        [InlineData("msedge", false, false, "--new-window \"https://eva.example/\"")]
+        // Firefox no permite recuperar la sesión desde afuera.
+        [InlineData("firefox", true, false, "-new-window \"https://eva.example/\"")]
+        public void ArgumentosDelNavegador(string browser, bool restore, bool running, string expected) =>
+            Assert.Equal(expected, Launch.BrowserArgs(browser, "https://eva.example/", restore, running));
+
+        [Fact]
+        public void NavegadorDesconocido_SeAbreConElPredeterminadoDeWindows() =>
+            Assert.Null(Launch.BrowserArgs(null, "https://eva.example/", true, false));
+
+        [Theory]
         [InlineData("C:\\", "C:\\")]
         [InlineData("C:", "C:\\")]
         [InlineData("C:\\Mis cosas\\", "\"C:\\Mis cosas\"")]

@@ -60,15 +60,23 @@ namespace Workspace
             "spoolsv.exe", "logonui.exe", "userinit.exe", "dllhost.exe", "workspace.exe",
         };
 
-        sealed record BrowserDef(string Exe, string Flag, string Proc);
+        /// <param name="CanRestore">Entiende --restore-last-session (los navegadores basados en Chromium; Firefox no).</param>
+        sealed record BrowserDef(string Exe, string Flag, string Proc, bool CanRestore);
 
         static readonly Dictionary<string, BrowserDef> Browsers = new()
         {
-            ["msedge"] = new BrowserDef("msedge.exe", "--new-window", "msedge"),
-            ["chrome"] = new BrowserDef("chrome.exe", "--new-window", "chrome"),
-            ["firefox"] = new BrowserDef("firefox.exe", "-new-window", "firefox"),
-            ["brave"] = new BrowserDef("brave.exe", "--new-window", "brave"),
+            ["msedge"] = new BrowserDef("msedge.exe", "--new-window", "msedge", true),
+            ["chrome"] = new BrowserDef("chrome.exe", "--new-window", "chrome", true),
+            ["firefox"] = new BrowserDef("firefox.exe", "-new-window", "firefox", false),
+            ["brave"] = new BrowserDef("brave.exe", "--new-window", "brave", true),
         };
+
+        /// <summary>
+        /// Editores que vuelven a abrir solos la carpeta y los archivos de la última vez (VS Code y sus variantes).
+        /// Si al arrancar reciben un archivo, abren solo ese archivo sin la carpeta y la sesión anterior se pierde:
+        /// por eso nunca se les pasa el «último archivo».
+        /// </summary>
+        static readonly HashSet<string> SessionEditors = new(StringComparer.OrdinalIgnoreCase) { "Code", "Code - Insiders", "VSCodium" };
 
         static readonly Dictionary<string, string> Aliases = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -123,10 +131,16 @@ namespace Workspace
         /// Expande las variables de los argumentos y después reemplaza {ultimo} por el último archivo recordado
         /// (en ese orden: así un archivo con «%» en el nombre no se toma como variable).
         /// </summary>
+        /// <remarks>
+        /// VS Code (y sus variantes) no recibe el último archivo: así recupera solo su carpeta y sus archivos abiertos.
+        /// Si no queda ningún argumento se le pasa --reuse-window: si ya estaba abierto usa esa ventana en lugar de abrir otra vacía
+        /// (y si estaba cerrado, recupera la sesión igual).
+        /// </remarks>
         public static (string Args, string File) ResolveArgs(WorkspaceItem it)
         {
             string a = Expand(it.Args), file = "";
-            if (it.Remember)
+            bool session = RestoresOwnSession(it.Path);
+            if (it.Remember && !session)
             {
                 var fallback = string.IsNullOrWhiteSpace(it.Fallback) ? "" : Expand(it.Fallback);
                 if (!string.IsNullOrEmpty(it.LastFile) && File.Exists(it.LastFile)) file = it.LastFile;
@@ -135,7 +149,46 @@ namespace Workspace
             var q = file.Length > 0 ? Quote(file) : "";
             if (a.Contains("{ultimo}")) a = a.Replace("{ultimo}", q);
             else if (q.Length > 0) a = a.Length > 0 ? a + " " + q : q;
-            return (a.Trim(), file);
+            a = a.Trim();
+            if (session && a.Length == 0) a = "--reuse-window";
+            return (a, file);
+        }
+
+        /// <summary>El programa es VS Code o una variante, que recupera sola su sesión (ver <see cref="SessionEditors"/>).</summary>
+        public static bool RestoresOwnSession(string path)
+        {
+            try
+            {
+                var p = Expand(path);
+                if (p.Length == 0) return false;
+                var ext = Path.GetExtension(p);
+                if (ext.Length > 0 && !ext.Equals(".exe", StringComparison.OrdinalIgnoreCase)) return false;
+                return SessionEditors.Contains(Path.GetFileNameWithoutExtension(p));
+            }
+            catch (ArgumentException) { return false; } // caracteres no válidos mientras se escribe la ruta
+        }
+
+        /// <summary>
+        /// Argumentos para abrir una URL en un navegador conocido (null si no se conoce: se abre con el predeterminado de Windows).
+        /// Con <paramref name="restoreTabs"/> y el navegador cerrado del todo, se recuperan las pestañas de la última vez
+        /// (aunque el navegador esté configurado para abrir una pestaña nueva al iniciar) y la dirección no se agrega,
+        /// para que no se acumule una copia en cada activación y quede a la vista la pestaña que estaba activa.
+        /// Si el navegador ya está abierto (con ventanas o en segundo plano), --restore-last-session no hace nada: se abre la dirección.
+        /// </summary>
+        public static string BrowserArgs(string key, string url, bool restoreTabs, bool browserRunning)
+        {
+            if (key == null || !Browsers.TryGetValue(key, out var b)) return null;
+            if (restoreTabs && b.CanRestore && !browserRunning) return "--restore-last-session";
+            return $"{b.Flag} {Quote(url)}";
+        }
+
+        public static bool BrowserCanRestore(string key) => key != null && Browsers.TryGetValue(key, out var b) && b.CanRestore;
+
+        static bool IsRunning(string proc)
+        {
+            var ps = Process.GetProcessesByName(proc);
+            foreach (var p in ps) p.Dispose();
+            return ps.Length > 0;
         }
 
         static string ProcHint(string p, string args)
@@ -183,8 +236,9 @@ namespace Workspace
                     var key = it.Browser != "default" ? it.Browser : DefaultBrowser();
                     if (key != null && Browsers.TryGetValue(key, out var b))
                     {
-                        // Ventana nueva del navegador, para poder acomodarla.
-                        Run(new ProcessStartInfo(b.Exe, $"{b.Flag} {Quote(url)}") { UseShellExecute = true });
+                        // Ventana nueva del navegador (para poder acomodarla), o las pestañas de la última vez si se pidió y estaba cerrado.
+                        bool running = it.RestoreTabs && b.CanRestore && IsRunning(b.Proc);
+                        Run(new ProcessStartInfo(b.Exe, BrowserArgs(key, url, it.RestoreTabs, running)) { UseShellExecute = true });
                         hint.Proc = b.Proc;
                     }
                     else Run(new ProcessStartInfo(url) { UseShellExecute = true });

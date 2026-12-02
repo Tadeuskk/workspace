@@ -21,7 +21,7 @@
 - 🚀 **Abre todo junto**: programas, carpetas, páginas web y enlaces como `steam://` o `spotify:`.
 - 🪟 **Acomoda cada ventana**: pantalla completa, mitades o cuartos, en el monitor que elijas y sin tapar la barra de tareas.
 - ⌨️ **Atajos globales**: funcionan aunque la ventana esté cerrada. Workspace espera tranquilo en la bandeja.
-- 📄 **Recuerda tu último archivo**: por ejemplo, abre VS Code con el último código que tocaste y Edge con el último PDF.
+- 📄 **Retoma donde lo dejaste**: VS Code vuelve con tu carpeta y tus archivos abiertos, el navegador puede recuperar las pestañas de la última vez, y otras apps se abren con el último archivo que usaste (por ejemplo, el último PDF).
 - 🧹 **Libera memoria**: si querés, cierra antes los programas que molestan (ideal para jugar).
 - 🌗 **Se siente parte de Windows**: modo claro y oscuro, tu color de acento, y español o inglés. Por defecto sigue lo que uses en Windows.
 

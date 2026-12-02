@@ -39,7 +39,7 @@ namespace Workspace
     public sealed class WorkspaceItem : Observable
     {
         string id = Ids.New(), type = ItemTypes.App, label = "", path = "", args = "", layout = "left", browser = "default", exts = "", fallback = "", lastFile;
-        bool enabled = true, remember, argsOpen;
+        bool enabled = true, remember, restoreTabs, argsOpen;
         int index;
         string statusText = "", statusKind = "hint";
         bool live;        // true cuando el elemento está en el editor: solo ahí se comprueba la ruta
@@ -55,19 +55,21 @@ namespace Workspace
             {
                 if (!Set(ref type, value ?? ItemTypes.App)) return;
                 Raise(nameof(IsApp)); Raise(nameof(IsUrl)); Raise(nameof(CanBrowse)); Raise(nameof(ShowRememberDetails)); Raise(nameof(PathHint));
-                Raise(nameof(ShowArgs)); Raise(nameof(ShowAddArgs));
+                Raise(nameof(ShowArgs)); Raise(nameof(ShowAddArgs)); RaiseSession(); Raise(nameof(CanRestoreTabs));
                 if (live) Revalidate();
             }
         }
 
         public string Label { get => label; set { if (Set(ref label, value ?? "")) Raise(nameof(DisplayName)); } }
-        public string Path { get => path; set { if (Set(ref path, value ?? "")) { Raise(nameof(DisplayName)); if (live) Revalidate(debounce: true); } } }
+        public string Path { get => path; set { if (Set(ref path, value ?? "")) { Raise(nameof(DisplayName)); RaiseSession(); if (live) Revalidate(debounce: true); } } }
         public string Args { get => args; set { if (Set(ref args, value ?? "")) { Raise(nameof(ShowArgs)); Raise(nameof(ShowAddArgs)); } } }
         public string Layout { get => layout; set { if (Set(ref layout, value ?? "none")) Raise(nameof(LayoutLabel)); } }
-        public string Browser { get => browser; set => Set(ref browser, value ?? "default"); }
+        public string Browser { get => browser; set { if (Set(ref browser, value ?? "default")) Raise(nameof(CanRestoreTabs)); } }
         public bool Remember { get => remember; set { if (Set(ref remember, value)) Raise(nameof(ShowRememberDetails)); } }
         public string Exts { get => exts; set => Set(ref exts, value ?? ""); }
         public string Fallback { get => fallback; set => Set(ref fallback, value ?? ""); }
+        /// <summary>Solo URL: si el navegador está cerrado, recuperar las pestañas de la última vez (ver <see cref="Launch.BrowserArgs"/>).</summary>
+        public bool RestoreTabs { get => restoreTabs; set => Set(ref restoreTabs, value); }
 
         public string LastFile
         {
@@ -82,7 +84,12 @@ namespace Workspace
         public bool IsApp => type == ItemTypes.App;
         public bool IsUrl => type == ItemTypes.Url;
         public bool CanBrowse => type == ItemTypes.App || type == ItemTypes.Folder;
-        public bool ShowRememberDetails => IsApp && remember;
+        /// <summary>VS Code o una variante: recupera sola su carpeta y sus archivos, así que no se le ofrece «el último archivo».</summary>
+        public bool IsSessionEditor => IsApp && Launch.RestoresOwnSession(path);
+        public bool ShowRemember => IsApp && !IsSessionEditor;
+        public bool ShowRememberDetails => ShowRemember && remember;
+        /// <summary>Firefox no permite pedirle que recupere la sesión desde afuera.</summary>
+        public bool CanRestoreTabs => IsUrl && (browser == "default" || Launch.BrowserCanRestore(browser));
         /// <summary>
         /// El campo «Argumentos» se ve siempre que tenga algo (nunca se ejecuta nada que no se vea)
         /// o cuando el usuario lo abre con «+ Argumentos».
@@ -123,6 +130,11 @@ namespace Workspace
             catch (Exception e) { Log.Error("WorkspaceItem.Revalidate", e); }
         }
 
+        void RaiseSession()
+        {
+            Raise(nameof(IsSessionEditor)); Raise(nameof(ShowRemember)); Raise(nameof(ShowRememberDetails));
+        }
+
         void Apply(string kind, string text)
         {
             statusKind = kind;
@@ -142,6 +154,8 @@ namespace Workspace
             nameof(WorkspaceItem.PathHint), nameof(WorkspaceItem.LayoutLabel),
             nameof(WorkspaceItem.LastFileText), nameof(WorkspaceItem.DisplayName),
             nameof(WorkspaceItem.ArgsOpen), nameof(WorkspaceItem.ShowArgs), nameof(WorkspaceItem.ShowAddArgs),
+            nameof(WorkspaceItem.IsSessionEditor), nameof(WorkspaceItem.ShowRemember), nameof(WorkspaceItem.ShowRememberDetails),
+            nameof(WorkspaceItem.CanRestoreTabs),
         };
 
         string id = Ids.New(), name = "Nuevo espacio", icon = "🚀", color = "#4cc2ff", shortcut = "", monitor = "primary", shortcutError;

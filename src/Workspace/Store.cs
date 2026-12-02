@@ -279,8 +279,10 @@ namespace Workspace
                     .Prop("remember", i.Remember)
                     .Prop("exts", i.Exts)
                     .Prop("fallback", i.Fallback)
-                    .PropIfNotNull("lastFile", i.LastFile)
-                    .EndObject();
+                    .PropIfNotNull("lastFile", i.LastFile);
+                // Campo opcional: solo se escribe si está activado, así el archivo queda igual que antes para quien no lo usa.
+                if (i.RestoreTabs) w.Prop("restoreTabs", true);
+                w.EndObject();
             }
             w.EndArray();
             w.EndObject();
@@ -337,6 +339,11 @@ namespace Workspace
                 if (io.Has("exts")) i.Exts = io.Str("exts");
                 if (io.Has("fallback")) i.Fallback = io.Str("fallback");
                 if (io.Has("lastFile")) i.LastFile = io.Str("lastFile");
+                if (io.Bool("restoreTabs") is bool rt) i.RestoreTabs = rt;
+                // VS Code ya no recibe el último archivo (ver Launch.ResolveArgs): el «{ultimo}» que quedó de antes no sirve
+                // y solo haría aparecer el apartado «Argumentos». Se quita; el resto de los argumentos no se toca.
+                if (i.Args.Contains("{ultimo}") && Launch.RestoresOwnSession(i.Path))
+                    i.Args = System.Text.RegularExpressions.Regex.Replace(i.Args.Replace("{ultimo}", ""), @"\s{2,}", " ").Trim();
                 items.Add(i);
             }
             p.Items = items;
