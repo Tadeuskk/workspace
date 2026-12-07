@@ -127,7 +127,7 @@ namespace Workspace
             ["Activar este espacio"] = "Activate this workspace",
             ["Editar"] = "Edit",
             ["Activar"] = "Activate",
-            ["Crear espacio desde cero"] = "Create a workspace from scratch",
+            ["Elige apps, carpetas y enlaces para abrir juntos."] = "Choose apps, folders and links to open together.",
             ["{0} elemento"] = "{0} item",
             ["{0} elementos"] = "{0} items",
             [" · cierra {0} proceso"] = " · closes {0} process",

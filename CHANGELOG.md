@@ -2,6 +2,26 @@
 
 Formato de versiones: cambio chico → `x.y.Z`, función nueva → `x.Y.0`, reescritura o cambio de formato de datos → `X.0.0`.
 
+## 2.4
+El formato de `workspaces.json` no cambia: la 2.4 lee y escribe el mismo archivo que la 2.3.
+
+**Diseño renovado**
+- Se rediseñó la tarjeta para crear un espacio: ahora se ve como las demás, con un círculo «+» del color de Windows.
+- Las tarjetas de los espacios ya no tienen la franja de color a la izquierda. El color del espacio sigue en su ícono y en «Activar».
+- La vista previa de cada espacio muestra una barra de tareas como la de Windows 11, con un ícono por cada app que abre.
+- Al presionar una tarjeta, se achica un poco para que se note el clic.
+- Los interruptores de Configuración se deslizan en lugar de saltar.
+- Pasar del modo oscuro al claro (o al revés) ahora es un cambio suave.
+- Los avisos y la ventana de progreso aparecen y desaparecen con un fundido, y su texto se ve más nítido.
+- Se ajustaron detalles: los botones con ícono quedan mejor equilibrados y los nombres de «Posición de la ventana» ya no se cortan.
+
+**Más cómodo de usar**
+- La ventana de progreso ya no aparece cuando todo se abre bien. Aparece solo si algo falla, o si una app tarda más de 4 segundos (para poder cancelar o dejar de esperarla).
+- El botón «atrás» del mouse vuelve del editor o de Configuración a la pantalla principal.
+- Al moverte con la tecla Tab, un borde marca claramente en qué botón o control estás.
+
+Si en Windows están desactivadas las animaciones, todos estos cambios se ven al instante.
+
 ## 2.3
 El formato de `workspaces.json` no cambia: la 2.3 lee y escribe el mismo archivo que la 2.2 (solo agrega `"restoreTabs": true` en las URL que usan la opción nueva; la 2.2 lo ignora).
 

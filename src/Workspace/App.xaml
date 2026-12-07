@@ -131,6 +131,59 @@
       </Setter>
     </Style>
 
+    <!-- ===================== Foco con el teclado =====================
+         Borde que aparece solo al moverse con Tab (no al hacer clic), como en Windows 11.
+         Va 3 px por fuera del control y su esquina es la del control + 3 px, así las dos curvas quedan parejas. -->
+    <Style x:Key="FocusRing">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="-3" RadiusX="7" RadiusY="7" Stroke="{DynamicResource TextBrush}" StrokeThickness="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Para cuadros con esquina de 6 px (selector de posición de la ventana) -->
+    <Style x:Key="FocusRingTile">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="-3" RadiusX="9" RadiusY="9" Stroke="{DynamicResource TextBrush}" StrokeThickness="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Para tarjetas (esquina de 8 px) -->
+    <Style x:Key="FocusRingCard">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="-3" RadiusX="11" RadiusY="11" Stroke="{DynamicResource TextBrush}" StrokeThickness="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Para los círculos de color -->
+    <Style x:Key="FocusRingRound">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Ellipse Margin="-3" Stroke="{DynamicResource TextBrush}" StrokeThickness="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- Para los botones de la barra de título: va por dentro, porque están pegados al borde de la ventana -->
+    <Style x:Key="FocusRingCaption">
+      <Setter Property="Control.Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Rectangle Margin="2" RadiusX="4" RadiusY="4" Stroke="{DynamicResource TextBrush}" StrokeThickness="2"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- ===================== Botones ===================== -->
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -142,7 +195,7 @@
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -161,9 +214,6 @@
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Hl" Property="Background" Value="{DynamicResource PressBrush}"/>
                 <Setter Property="Opacity" Value="0.85"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.45"/>
@@ -215,7 +265,7 @@
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="FontFamily" Value="{StaticResource IconFont}"/>
       <Setter Property="FontSize" Value="10"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingCaption}"/>
       <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
       <Setter Property="Template">
         <Setter.Value>
@@ -261,47 +311,55 @@
     <Style x:Key="CardButton" TargetType="Button">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingCard}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
+            <!-- Al presionarla se achica apenas (96 %) y vuelve al soltar; si se suelta a mitad de camino, vuelve desde donde está -->
+            <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+              <Grid.RenderTransform>
+                <ScaleTransform/>
+              </Grid.RenderTransform>
               <Border x:Name="Bd" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource CardLineBrush}"
                       BorderThickness="1" CornerRadius="8"/>
               <Border x:Name="Hl" CornerRadius="8" Background="{DynamicResource HoverBrush}" Visibility="Collapsed"/>
-              <!-- Franja con el color del espacio a la izquierda -->
-              <Border Width="3" CornerRadius="1.5" Background="{Binding AccentBrush}" HorizontalAlignment="Left"
-                      Margin="0,18" Opacity="0.9"/>
-              <ContentPresenter Margin="18,16,16,16" RecognizesAccessKey="False"/>
+              <ContentPresenter Margin="16" RecognizesAccessKey="False"/>
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Hl" Property="Visibility" Value="Visible"/>
               </Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
-          </ControlTemplate>
-        </Setter.Value>
-      </Setter>
-    </Style>
-
-    <Style x:Key="NewCardButton" TargetType="Button">
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
-      <Setter Property="Template">
-        <Setter.Value>
-          <ControlTemplate TargetType="Button">
-            <Grid Background="Transparent">
-              <Rectangle x:Name="R" RadiusX="8" RadiusY="8" Stroke="{DynamicResource LineHoverBrush}" StrokeThickness="1.5" StrokeDashArray="4 3"/>
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="False"/>
-            </Grid>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="R" Property="Stroke" Value="{DynamicResource AccentBrush}"/>
-                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Hl" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Hl" Property="Background" Value="{DynamicResource PressBrush}"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                       To="0.96" Duration="{x:Static local:Motion.Press}">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                       To="0.96" Duration="{x:Static local:Motion.Press}">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                       To="1" Duration="{x:Static local:Motion.Press}">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                      <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                       To="1" Duration="{x:Static local:Motion.Press}">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.ExitActions>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -354,7 +412,7 @@
       <Setter Property="Padding" Value="11,6,32,6"/>
       <Setter Property="MinHeight" Value="34"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ComboBox">
@@ -434,7 +492,7 @@
     <Style TargetType="CheckBox">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
@@ -469,7 +527,9 @@
     <Style x:Key="Toggle" TargetType="CheckBox">
       <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
+      <!-- La bolita se desliza al cambiar (Motion.SlideKnob); al abrir la pantalla aparece ya en su lugar -->
+      <EventSetter Event="Click" Handler="Toggle_Click"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
@@ -524,11 +584,12 @@
           <Style TargetType="ListBoxItem">
             <Setter Property="Margin" Value="0,0,6,6"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingTile}"/>
             <Setter Property="Template">
               <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
-                  <Border x:Name="Bd" Width="98" Padding="4,8,4,6" CornerRadius="6" BorderThickness="1"
+                  <!-- 108 px: entra «Superior izquierdo» sin cortarse -->
+                  <Border x:Name="Bd" Width="108" Padding="4,8,4,6" CornerRadius="6" BorderThickness="1"
                           BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource InputBrush}">
                     <ContentPresenter/>
                   </Border>

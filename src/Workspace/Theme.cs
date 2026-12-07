@@ -41,11 +41,15 @@ namespace Workspace
 
         public static bool IsDark { get; private set; } = true;
 
+        /// <summary>Se avisa justo antes de cambiar los colores (la ventana guarda cómo se veía para pasar suave al tema nuevo).</summary>
+        public static event Action Changing;
+
         /// <summary>Se avisa después de cambiar el tema.</summary>
         public static event Action Changed;
 
         public static void Apply(bool dark)
         {
+            Changing?.Invoke();
             IsDark = dark;
             var res = Application.Current.Resources;
             foreach (var kv in Colors)

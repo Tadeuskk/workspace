@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
@@ -27,7 +28,11 @@ namespace Workspace
 
         static T Frozen<T>(T f) where T : Freezable { f.Freeze(); return f; }
         static readonly Brush ScreenBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x13, 0x13, 0x16)));
-        static readonly Brush TaskbarBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x2A, 0x2A, 0x31)));
+        static readonly Brush TaskbarBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x23, 0x23, 0x29)));
+        static readonly Brush TaskbarLineBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x38, 0x38, 0x42)));   // borde de arriba de la barra
+        static readonly Brush StartBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x60, 0xCD, 0xFF)));       // logo de Inicio
+        static readonly Brush SearchBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x36, 0x36, 0x40)));      // cuadro de búsqueda
+        static readonly Brush TrayBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA4)));        // hora e íconos de la bandeja
         static readonly Pen FramePen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(0x4A, 0x4A, 0x55)), 2));
         static readonly Pen TilePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(0x5A, 0xFF, 0xFF, 0xFF)), 1));
         static readonly Typeface NumberFace = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -45,11 +50,11 @@ namespace Workspace
 
             var outer = new Rect(1, 1, W - 2, H - 2);
             dc.DrawRoundedRectangle(ScreenBrush, FramePen, outer, 6, 6);
-            double taskbar = Math.Max(4, outer.Height * 0.06);
-            dc.DrawRectangle(TaskbarBrush, null, new Rect(outer.X + 1, outer.Bottom - taskbar - 1, outer.Width - 2, taskbar));
+            double taskbar = Math.Max(6, Math.Round(outer.Height * 0.085));
             var inner = new Rect(outer.X + 2, outer.Y + 2, outer.Width - 4, outer.Height - 4 - taskbar);
 
             var profile = Profile;
+            DrawTaskbar(dc, new Rect(outer.X + 1, outer.Bottom - taskbar - 1, outer.Width - 2, taskbar), outer, profile);
             if (profile == null) return;
             double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
@@ -74,6 +79,69 @@ namespace Workspace
                     dc.DrawText(text, new Point(r.X + (r.Width - text.Width) / 2, r.Y + (r.Height - text.Height) / 2));
                 }
             }
+        }
+
+        /// <summary>
+        /// Barra de tareas en miniatura, como la de Windows 11: al centro Inicio, la búsqueda y un ícono por cada app
+        /// del espacio (con la rayita de "abierta" debajo); a la derecha la bandeja y la hora.
+        /// </summary>
+        void DrawTaskbar(DrawingContext dc, Rect bar, Rect screen, Profile profile)
+        {
+            dc.PushClip(new RectangleGeometry(screen, 6, 6));   // que no se salga de las esquinas redondeadas de la pantalla
+            dc.DrawRectangle(TaskbarBrush, null, bar);
+            dc.DrawRectangle(TaskbarLineBrush, null, new Rect(bar.X, bar.Y, bar.Width, 1));
+
+            double s = Math.Round(bar.Height * 0.5);            // tamaño de cada ícono
+            double gap = Math.Max(2, Math.Round(s * 0.5));
+            double y = Math.Round(bar.Y + (bar.Height - s) / 2);
+
+            // Apps del espacio (las que están incluidas), con su color; las que no entren se omiten.
+            var apps = new List<WorkspaceItem>();
+            if (profile != null) foreach (var it in profile.Items) if (it.Enabled) apps.Add(it);
+            double searchW = Math.Round(s * 2.6);
+            int fit = (int)Math.Max(0, (bar.Width * 0.62 - (s + gap + searchW)) / (s + gap));
+            int n = Math.Min(apps.Count, fit);
+
+            double total = s + gap + searchW + n * (gap + s);
+            double x = Math.Round(bar.X + (bar.Width - total) / 2);
+
+            // Inicio: el logo de cuatro cuadraditos
+            double half = (s - 1) / 2;
+            dc.DrawRectangle(StartBrush, null, new Rect(x, y, half, half));
+            dc.DrawRectangle(StartBrush, null, new Rect(x + half + 1, y, half, half));
+            dc.DrawRectangle(StartBrush, null, new Rect(x, y + half + 1, half, half));
+            dc.DrawRectangle(StartBrush, null, new Rect(x + half + 1, y + half + 1, half, half));
+            x += s + gap;
+
+            // Búsqueda: cuadro redondeado con una lupa chiquita
+            dc.DrawRoundedRectangle(SearchBrush, null, new Rect(x, y, searchW, s), s / 2, s / 2);
+            dc.DrawEllipse(null, Frozen(new Pen(TrayBrush, Math.Max(0.8, s * 0.12))), new Point(x + s * 0.55, y + s / 2), s * 0.2, s * 0.2);
+            x += searchW;
+
+            for (int i = 0; i < n; i++)
+            {
+                x += gap;
+                var c = ShowNumbers ? Palette.TileColor(apps[i].Index) : Palette.ColorOf(profile.Color);
+                var fill = Frozen(new SolidColorBrush(c));
+                dc.DrawRoundedRectangle(fill, null, new Rect(x, y, s, s), Math.Max(1, s * 0.25), Math.Max(1, s * 0.25));
+                // Rayita de "app abierta" debajo del ícono
+                double dot = Math.Max(3, Math.Round(s * 0.55));
+                dc.DrawRoundedRectangle(TrayBrush, null, new Rect(x + (s - dot) / 2, bar.Bottom - Math.Max(1.5, bar.Height * 0.12), dot, Math.Max(1, bar.Height * 0.08)), 0.5, 0.5);
+                x += s;
+            }
+
+            // Bandeja: dos íconos (red y volumen) y la hora con la fecha debajo
+            double right = bar.Right - Math.Round(bar.Height * 0.6);
+            double lineH = Math.Max(1, Math.Round(bar.Height * 0.1));
+            double clockW = Math.Round(bar.Height * 1.3);
+            double midY = bar.Y + bar.Height / 2;
+            dc.DrawRectangle(TrayBrush, null, new Rect(right - clockW, midY - lineH - 1, clockW, lineH));
+            dc.DrawRectangle(TrayBrush, null, new Rect(right - clockW * 0.8, midY + 1, clockW * 0.8, lineH));
+            double r = Math.Max(1, s * 0.18);
+            double trayX = right - clockW - gap - r;
+            dc.DrawEllipse(TrayBrush, null, new Point(trayX, midY), r, r);
+            dc.DrawEllipse(TrayBrush, null, new Point(trayX - r * 2 - gap / 2, midY), r, r);
+            dc.Pop();
         }
     }
 

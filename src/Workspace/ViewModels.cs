@@ -557,8 +557,8 @@ namespace Workspace
         }
 
         /// <summary>
-        /// Activa un espacio. Con quiet = true (atajo de teclado o menú de la bandeja) no se muestra el progreso:
-        /// solo aparece si algo no se abrió o no se acomodó bien.
+        /// Activa un espacio. El progreso solo aparece si algo no se abrió o no se acomodó bien, o (desde la ventana,
+        /// quiet = false) si tarda más de 4 segundos. Con quiet = true (atajo de teclado o menú de la bandeja) no aparece aunque tarde.
         /// </summary>
         public async Task Activate(Profile p, bool quiet = false)
         {
@@ -573,19 +573,24 @@ namespace Workspace
                 finally { starting = false; }
                 if (!go) return;
                 SaveNow();
-                Progress.Quiet = quiet;
-                var result = await Engine.RunAsync(p, Progress);
+                // El progreso no se muestra de entrada: si todo sale bien no aparece nada.
+                Progress.Quiet = true;
+                var run = Engine.RunAsync(p, Progress);
+                if (!quiet) _ = ShowProgressIfSlow(run);
+                var result = await run;
                 SaveNow();
-                if (quiet && (result.Errors.Count > 0 || result.Warnings.Count > 0))
+                bool problems = result.Errors.Count > 0 || result.Warnings.Count > 0;
+                if (problems)
                 {
                     Progress.Visible = true;
-                    RequestShow?.Invoke();
+                    if (quiet) RequestShow?.Invoke();
                 }
                 Activated?.Invoke(p, result.Errors.Count, result.Cancelled);
-                if (result.Errors.Count == 0 && result.Warnings.Count == 0 && !result.Cancelled)
+                if (!problems && !result.Cancelled && Progress.Visible)
                 {
+                    // Apareció porque tardaba: terminó bien, así que se cierra sola tras un momento.
                     int runId = Progress.RunId;
-                    await Task.Delay(2500);
+                    await Task.Delay(1200);
                     if (Progress.RunId == runId && Progress.Done) Progress.Visible = false;
                 }
             }
@@ -598,6 +603,16 @@ namespace Workspace
         }
 
         bool starting;
+
+        /// <summary>
+        /// Activación desde la ventana: si a los 4 segundos sigue esperando alguna app, aparece el progreso
+        /// para poder cancelar o dejar de esperar («Ya abrió»).
+        /// </summary>
+        async Task ShowProgressIfSlow(Task run)
+        {
+            await Task.Delay(4000);
+            if (!run.IsCompleted) Progress.Visible = true;
+        }
 
         public void CancelRun()
         {

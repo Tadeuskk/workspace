@@ -23,6 +23,9 @@ namespace Workspace
 
         public static bool Quitting { get; private set; }
 
+        /// <summary>Clic en un interruptor (estilo Toggle de App.xaml): la bolita se desliza en vez de saltar.</summary>
+        void Toggle_Click(object sender, RoutedEventArgs e) => Motion.SlideKnob((System.Windows.Controls.Primitives.ToggleButton)sender);
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);

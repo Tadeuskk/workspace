@@ -27,9 +27,19 @@ namespace Workspace
             {
                 if (e.PropertyName == nameof(MainVM.Editing)) { EditorScroll.ScrollToTop(); GridScroll.ScrollToTop(); }
             };
+            Theme.Changing += () => Motion.BeginCrossFade(WindowRoot, ThemeCover);
             Theme.Changed += UpdateChrome;
             Loc.Changed += UpdateChrome;
             StateChanged += (s, e) => UpdateChrome();
+        }
+
+        /// <summary>Botón «atrás» del mouse (el lateral): vuelve del editor o de Configuración a la pantalla principal.</summary>
+        protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+        {
+            base.OnPreviewMouseDown(e);
+            if (e.ChangedButton != MouseButton.XButton1 || vm.Progress.Visible) return;
+            if (vm.IsEditing) { e.Handled = true; Back_Click(this, null); }
+            else if (vm.IsSettings) { e.Handled = true; vm.CloseSettings(); }
         }
 
         /// <summary>Crea la ventana sin mostrarla (para los atajos globales) y prepara la barra de título propia.</summary>

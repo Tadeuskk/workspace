@@ -11,6 +11,7 @@
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
+  <Grid x:Name="WindowRoot" Background="{DynamicResource BgBrush}">
   <DockPanel x:Name="RootPanel">
 
     <!-- ===================== Barra de título ===================== -->
@@ -42,7 +43,7 @@
               <Button Style="{StaticResource IconButton}" Click="OpenSettings_Click" ToolTip="{local:T 'Configuración'}"
                       AutomationProperties.Name="{local:T 'Configuración'}" Content="&#xE713;" FontSize="16"
                       Width="36" Height="36" Margin="0,0,8,0"/>
-              <Button Style="{StaticResource PrimaryButton}" Click="NewProfile_Click" Padding="14,6"
+              <Button Style="{StaticResource PrimaryButton}" Click="NewProfile_Click" Padding="12,6,14,6"
                       AutomationProperties.Name="{local:T 'Nuevo espacio'}">
                 <StackPanel Orientation="Horizontal">
                   <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="12" Margin="0,0,8,0"/>
@@ -100,12 +101,47 @@
               </DataTemplate>
 
               <DataTemplate DataType="{x:Type local:NewCard}">
-                <Button Style="{StaticResource NewCardButton}" Width="312" MinHeight="262" Margin="0,0,14,14" Click="NewProfile_Click">
-                  <StackPanel>
-                    <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="22" HorizontalAlignment="Center"
-                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                    <TextBlock Text="{local:T 'Crear espacio desde cero'}" Margin="0,10,0,0"
-                               Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                <!-- Tarjeta para crear un espacio: igual que las demás (fondo, resaltado, se achica al presionar),
+                     con un círculo de acento que se rellena al pasar el mouse -->
+                <Button Style="{StaticResource CardButton}" Width="312" MinHeight="262" Margin="0,0,14,14" Click="NewProfile_Click"
+                        AutomationProperties.Name="{local:T 'Nuevo espacio'}">
+                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid Width="48" Height="48" HorizontalAlignment="Center">
+                      <!-- La cruz se dibuja con dos barras (no con la fuente de íconos, que deja la cruz corrida y borrosa):
+                           14 px de largo y 2 de grosor en un círculo de 48 quedan justo en el centro y nítidas -->
+                      <Grid.Resources>
+                        <Style TargetType="Rectangle">
+                          <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                          <Setter Property="HorizontalAlignment" Value="Center"/>
+                          <Setter Property="VerticalAlignment" Value="Center"/>
+                          <Setter Property="RadiusX" Value="1"/>
+                          <Setter Property="RadiusY" Value="1"/>
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                              <Setter Property="Fill" Value="{DynamicResource OnAccentBrush}"/>
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Grid.Resources>
+                      <Ellipse>
+                        <Ellipse.Style>
+                          <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="{DynamicResource AccentSoftBrush}"/>
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                <Setter Property="Fill" Value="{DynamicResource AccentBrush}"/>
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Ellipse.Style>
+                      </Ellipse>
+                      <Rectangle Width="14" Height="2"/>
+                      <Rectangle Width="2" Height="14"/>
+                    </Grid>
+                    <TextBlock Text="{local:T 'Nuevo espacio'}" FontFamily="{StaticResource DisplayFont}" FontSize="17" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                    <TextBlock Text="{local:T 'Elige apps, carpetas y enlaces para abrir juntos.'}" Style="{StaticResource Hint}"
+                               TextAlignment="Center" MaxWidth="270" Margin="0,4,0,0"/>
                   </StackPanel>
                 </Button>
               </DataTemplate>
@@ -220,7 +256,7 @@
         <TextBlock Style="{StaticResource SectionLabel}" Text="{local:T 'Créditos'}"/>
         <Border Style="{StaticResource SettingRow}">
           <DockPanel>
-            <Button DockPanel.Dock="Right" Click="Link_Click" VerticalAlignment="Top"
+            <Button DockPanel.Dock="Right" Click="Link_Click" VerticalAlignment="Top" Padding="12,5,10,5"
                     Tag="https://github.com/Tadeuskk/workspace">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="{local:T 'Ver el código en GitHub'}"/>
@@ -252,7 +288,7 @@
           <Button DockPanel.Dock="Left" Style="{StaticResource IconButton}" Content="&#xE72B;" Click="Back_Click"
                   ToolTip="{local:T 'Volver'}" AutomationProperties.Name="{local:T '← Volver'}" Margin="0,0,12,0"/>
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Style="{StaticResource DangerButton}" Click="Delete_Click" Margin="0,0,8,0"
+            <Button Style="{StaticResource DangerButton}" Click="Delete_Click" Margin="0,0,8,0" Padding="10,5,12,5"
                     AutomationProperties.Name="{local:T 'Eliminar'}"
                     Visibility="{Binding DataContext.IsExistingProfile, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolVis}}">
               <StackPanel Orientation="Horizontal">
@@ -342,7 +378,8 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
-                        <Button Click="Color_Click" Width="30" Height="30" Margin="0,0,8,6" Cursor="Hand" ToolTip="{Binding}">
+                        <Button Click="Color_Click" Width="30" Height="30" Margin="0,0,8,6" Cursor="Hand" ToolTip="{Binding}"
+                                FocusVisualStyle="{StaticResource FocusRingRound}">
                           <Button.Template>
                             <ControlTemplate TargetType="Button">
                               <Grid Background="Transparent">
@@ -368,7 +405,8 @@
                   </ItemsControl>
                   <!-- Otro color: muestra "+" o, si ya se eligió un color propio, ese color marcado -->
                   <Button x:Name="CustomColorButton" Click="CustomColor_Click" Width="30" Height="30" Margin="0,0,8,6" Cursor="Hand"
-                          ToolTip="{local:T 'Elegir otro color'}" AutomationProperties.Name="{local:T 'Otro color'}">
+                          ToolTip="{local:T 'Elegir otro color'}" AutomationProperties.Name="{local:T 'Otro color'}"
+                          FocusVisualStyle="{StaticResource FocusRingRound}">
                     <Button.Template>
                       <ControlTemplate TargetType="Button">
                         <Grid Background="Transparent">
@@ -419,7 +457,7 @@
             <Border Style="{StaticResource Panel}">
               <StackPanel>
                 <DockPanel Margin="0,0,0,14">
-                  <Button DockPanel.Dock="Right" Click="AddItem_Click" AutomationProperties.Name="{local:T 'Agregar elemento'}">
+                  <Button DockPanel.Dock="Right" Click="AddItem_Click" AutomationProperties.Name="{local:T 'Agregar elemento'}" Padding="10,5,12,5">
                     <StackPanel Orientation="Horizontal">
                       <TextBlock Style="{StaticResource Icon}" Text="&#xE710;" FontSize="12" Margin="0,0,8,0"/>
                       <TextBlock Text="{local:T 'Agregar elemento'}"/>
@@ -481,7 +519,7 @@
 
                           <TextBlock Text="{local:T 'Ruta o dirección'}" Style="{StaticResource FieldLabel}" Margin="0,12,0,6"/>
                           <DockPanel>
-                            <Button DockPanel.Dock="Right" Click="Examples_Click" Margin="8,0,0,0">
+                            <Button DockPanel.Dock="Right" Click="Examples_Click" Margin="8,0,0,0" Padding="12,5,10,5">
                               <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{local:T 'Ejemplos'}"/>
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE70D;" FontSize="9" Margin="8,1,0,0"/>
@@ -627,13 +665,81 @@
     </ScrollViewer>
 
     <!-- ===================== Progreso de activación ===================== -->
-    <Grid Background="{DynamicResource OverlayBrush}" Visibility="{Binding Progress.Visible, Converter={StaticResource BoolVis}}">
-      <Border DataContext="{Binding Progress}" Width="540" MaxHeight="640" Padding="24" CornerRadius="8"
-              Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-              HorizontalAlignment="Center" VerticalAlignment="Center">
+    <!-- Aparece con un fundido y desaparece con uno más corto (duraciones en Motion.cs) -->
+    <Grid Background="{DynamicResource OverlayBrush}">
+      <Grid.Style>
+        <Style TargetType="Grid">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Setter Property="Opacity" Value="0"/>
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Progress.Visible}" Value="True">
+              <DataTrigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                      <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}"/>
+                    </ObjectAnimationUsingKeyFrames>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="{x:Static local:Motion.Enter}">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.EnterActions>
+              <DataTrigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="{x:Static local:Motion.Exit}">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                      <DiscreteObjectKeyFrame KeyTime="{x:Static local:Motion.ExitEnd}" Value="{x:Static Visibility.Collapsed}"/>
+                    </ObjectAnimationUsingKeyFrames>
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.ExitActions>
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Grid.Style>
+      <Grid Width="540" MaxHeight="640" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <!-- Además sube 8 px al aparecer -->
+        <Grid.RenderTransform>
+          <TranslateTransform Y="8"/>
+        </Grid.RenderTransform>
+        <Grid.Style>
+          <Style TargetType="Grid">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Progress.Visible}" Value="True">
+                <DataTrigger.EnterActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="{x:Static local:Motion.Enter}">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </DataTrigger.EnterActions>
+                <DataTrigger.ExitActions>
+                  <BeginStoryboard>
+                    <Storyboard>
+                      <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="8" Duration="{x:Static local:Motion.Exit}">
+                        <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </DataTrigger.ExitActions>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Grid.Style>
+      <!-- La sombra va en un borde aparte, detrás: si estuviera en el mismo borde que el texto, el texto se vería borroso -->
+      <Border CornerRadius="8" Background="{DynamicResource SurfaceBrush}">
         <Border.Effect>
           <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.35"/>
         </Border.Effect>
+      </Border>
+      <Border DataContext="{Binding Progress}" Padding="24" CornerRadius="8"
+              Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                      Text="{Binding Title}"/>
@@ -718,20 +824,71 @@
           </ScrollViewer>
         </DockPanel>
       </Border>
+      </Grid>
     </Grid>
 
-    <!-- Avisos breves -->
-    <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" Padding="16,10" MaxWidth="380" CornerRadius="6"
-            Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-            Visibility="{Binding ToastVisible, Converter={StaticResource BoolVis}}">
-      <Border.Effect>
-        <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.3"/>
-      </Border.Effect>
-      <DockPanel>
-        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE946;" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
-        <TextBlock Text="{Binding ToastText}" TextWrapping="Wrap"/>
-      </DockPanel>
-    </Border>
+    <!-- Avisos breves: aparecen subiendo 8 px con un fundido y se van con un fundido más corto -->
+    <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="20" MaxWidth="380">
+      <Grid.RenderTransform>
+        <TranslateTransform Y="8"/>
+      </Grid.RenderTransform>
+      <Grid.Style>
+        <Style TargetType="Grid">
+          <Setter Property="Visibility" Value="Collapsed"/>
+          <Setter Property="Opacity" Value="0"/>
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ToastVisible}" Value="True">
+              <DataTrigger.EnterActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                      <DiscreteObjectKeyFrame KeyTime="0" Value="{x:Static Visibility.Visible}"/>
+                    </ObjectAnimationUsingKeyFrames>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="{x:Static local:Motion.Enter}">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="{x:Static local:Motion.Enter}">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.EnterActions>
+              <DataTrigger.ExitActions>
+                <BeginStoryboard>
+                  <Storyboard>
+                    <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="{x:Static local:Motion.Exit}">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="8" Duration="{x:Static local:Motion.Exit}">
+                      <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                    </DoubleAnimation>
+                    <ObjectAnimationUsingKeyFrames Storyboard.TargetProperty="Visibility">
+                      <DiscreteObjectKeyFrame KeyTime="{x:Static local:Motion.ExitEnd}" Value="{x:Static Visibility.Collapsed}"/>
+                    </ObjectAnimationUsingKeyFrames>
+                  </Storyboard>
+                </BeginStoryboard>
+              </DataTrigger.ExitActions>
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Grid.Style>
+      <!-- Sombra en un borde aparte, detrás del texto (así el texto queda nítido) -->
+      <Border CornerRadius="6" Background="{DynamicResource SurfaceBrush}">
+        <Border.Effect>
+          <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.3"/>
+        </Border.Effect>
+      </Border>
+      <Border Padding="16,10" CornerRadius="6"
+              Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="&#xE946;" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0"/>
+          <TextBlock Text="{Binding ToastText}" TextWrapping="Wrap"/>
+        </DockPanel>
+      </Border>
+    </Grid>
   </Grid>
   </DockPanel>
+    <!-- Al cambiar de tema: "foto" de cómo se veía la ventana, que se desvanece sobre los colores nuevos (Motion.BeginCrossFade) -->
+    <Image x:Name="ThemeCover" IsHitTestVisible="False" Visibility="Collapsed" Stretch="Fill"/>
+  </Grid>
 </Window>

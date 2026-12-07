@@ -13,6 +13,10 @@ dist/
 # Configuración local de Claude Code
 .claude/settings.local.json
 
+# Skills de Claude Code instaladas con "npx skills" (no son parte del proyecto)
+.claude/skills/
+skills-lock.json
+
 # Datos de usuario (nunca se suben)
 workspaces.json
 *.corrupto
