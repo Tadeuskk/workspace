@@ -2,82 +2,82 @@
 
 # Workspace
 
-**Tus apps, en su lugar, con un solo atajo.**
+**Your apps, in place, with a single shortcut.**
 
-[English](README.en.md) · [Descargar](https://github.com/Tadeuskk/workspace/releases/latest)
+[Español](README.es.md) · [Download](https://github.com/Tadeuskk/workspace/releases/latest)
 
-<img src="docs/principal-oscuro.png" alt="Workspace en modo oscuro" width="760">
+<img src="docs/main-dark.png" alt="Workspace in dark mode" width="760">
 
 </div>
 
 ---
 
-¿Te pasa que cada vez que te sentás a estudiar, programar o jugar repetís el mismo ritual? Abrir el editor, buscar el PDF, acomodar el navegador a un costado, cerrar Chrome porque se come la RAM…
+Every time you sit down to study, code or play, do you go through the same ritual? Open the editor, find the PDF, snap the browser to one side, close Chrome because it's eating your RAM…
 
-**Workspace lo hace por vos.** Armás tus espacios una vez y después los abrís con un clic o con un atajo como `Ctrl+Alt+1`. Todo aparece a la vez y cada ventana cae justo donde la querés.
+**Workspace does it for you.** Set up your workspaces once, then open them with one click or a shortcut like `Ctrl+Alt+1`. Everything opens at the same time and every window lands exactly where you want it.
 
-## Lo que hace
+## What it does
 
-- 🚀 **Abre todo junto**: programas, carpetas, páginas web y enlaces como `steam://` o `spotify:`.
-- 🪟 **Acomoda cada ventana**: pantalla completa, mitades o cuartos, en el monitor que elijas y sin tapar la barra de tareas.
-- ⌨️ **Atajos globales**: funcionan aunque la ventana esté cerrada. Workspace espera tranquilo en la bandeja.
-- 📄 **Retoma donde lo dejaste**: VS Code vuelve con tu carpeta y tus archivos abiertos, el navegador puede recuperar las pestañas de la última vez, y otras apps se abren con el último archivo que usaste (por ejemplo, el último PDF).
-- 🧹 **Libera memoria**: si querés, cierra antes los programas que molestan (ideal para jugar).
-- 🌗 **Se siente parte de Windows**: modo claro y oscuro, tu color de acento, y español o inglés. Por defecto sigue lo que uses en Windows.
+- 🚀 **Opens everything at once**: programs, folders, websites and links like `steam://` or `spotify:`.
+- 🪟 **Arranges every window**: full screen, halves or quarters, on the monitor you choose, without covering the taskbar.
+- ⌨️ **Global shortcuts**: they work even when the window is closed. Workspace waits quietly in the tray.
+- 📄 **Picks up where you left off**: VS Code comes back with your folder and open files, the browser can bring back last time's tabs, and other apps open with the last file you used (for example, the last PDF).
+- 🧹 **Frees up memory**: optionally closes the apps that get in the way first (great for gaming).
+- 🌗 **Feels like part of Windows**: light and dark mode, your accent color, and English or Spanish. By default it follows your Windows settings.
 
 <div align="center">
-<img src="docs/editor-oscuro.png" alt="Editor de un espacio" width="760">
+<img src="docs/editor-light.png" alt="Workspace editor" width="760">
 </div>
 
-## Liviano de verdad
+## Truly lightweight
 
-Workspace pesa **0,2 MB**, abre en un tercio de segundo y usa unos **70 MB de memoria** (memoria privada, medida en Windows 11). Cuando queda en la bandeja, Windows saca de la RAM lo que no usa, así que el Administrador de tareas muestra muy poco. No necesitás instalar nada extra: funciona con lo que ya trae Windows 10 y 11.
+Workspace is **0.2 MB**, opens in about a third of a second and uses about **70 MB of memory** (private bytes, measured on Windows 11). While it sits in the tray, Windows moves what it doesn't use out of RAM, so Task Manager shows very little. You don't need to install anything else: it runs on what Windows 10 and 11 already include.
 
-Tampoco se conecta a internet ni junta datos. Tus espacios quedan guardados en tu PC, en `%APPDATA%\Workspace\workspaces.json` (con una copia de la versión anterior en `workspaces.json.bak`), y desde Configuración podés exportarlos para pasarlos a otra computadora. Si algo sale mal, el detalle queda en `workspace.log`, en la misma carpeta; nunca se envía a ningún lado.
+It doesn't connect to the internet or collect any data either. Your workspaces stay on your PC, in `%APPDATA%\Workspace\workspaces.json` (with a backup of the previous version in `workspaces.json.bak`), and you can export them from Settings to move them to another computer. If something goes wrong, the details are written to `workspace.log` in the same folder; it is never sent anywhere.
 
-> **¿Vas a importar espacios de otra persona?** Un espacio puede abrir cualquier programa. Workspace te muestra todo lo que va a abrir y cerrar antes de importarlo, así que importá solo archivos de gente en la que confíes.
+> **Importing workspaces from someone else?** A workspace can open any program. Workspace shows you everything it will open and close before importing, so only import files from people you trust.
 
-## Descargar
+## Download
 
-En [**Releases**](https://github.com/Tadeuskk/workspace/releases/latest) hay dos opciones:
+[**Releases**](https://github.com/Tadeuskk/workspace/releases/latest) has two options:
 
 | | |
 |---|---|
-| **`Workspace-Setup-x.y.exe`** | Instalador. Te deja elegir idioma, crea el acceso en el menú Inicio y se desinstala desde *Configuración → Aplicaciones*. |
-| **`Workspace-x.y.exe`** | Portable. Un solo archivo: doble clic y listo. |
+| **`Workspace-Setup-x.y.exe`** | Installer. Lets you pick the language, adds a Start menu shortcut and can be uninstalled from *Settings → Apps*. |
+| **`Workspace-x.y.exe`** | Portable. A single file: double-click and you're done. |
 
-> Como el programa no está firmado digitalmente, Windows puede mostrar un aviso de SmartScreen. Tocá **Más información → Ejecutar de todas formas**. Para comprobar que la descarga no fue modificada, comparala con `SHA256SUMS.txt` de la misma Release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
+> The app isn't digitally signed, so Windows may show a SmartScreen warning. Click **More info → Run anyway**. To check that your download wasn't modified, compare it with `SHA256SUMS.txt` from the same release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
 >
-> No hace falta ejecutar Workspace como administrador. Si lo hacés, te pregunta antes de activar un espacio, porque todo lo que abra también tendría permisos de administrador.
+> You don't need to run Workspace as administrator. If you do, it asks before activating a workspace, because everything it opens would also run as administrator.
 
-## En 30 segundos
+## In 30 seconds
 
-1. Abrí Workspace y tocá **Nuevo espacio**.
-2. Agregá lo que querés abrir y elegí dónde va cada ventana (la vista previa te muestra cómo va a quedar).
-3. Poné un atajo, tocá **Crear**… y probalo.
+1. Open Workspace and click **New workspace**.
+2. Add what you want to open and choose where each window goes (the preview shows you how it will look).
+3. Set a shortcut, click **Create**… and try it.
 
 <div align="center">
-<img src="docs/principal-claro.png" alt="Workspace en modo claro" width="560">
+<img src="docs/main-light.png" alt="Workspace in light mode" width="560">
 </div>
 
-## Para curiosos
+## For the curious
 
-Está hecho en C# con WPF sobre .NET Framework 4.8, y mueve las ventanas hablando directo con la API de Windows. Si querés compilarlo:
+It's written in C# with WPF on .NET Framework 4.8, and it moves windows by talking directly to the Windows API. To build it yourself:
 
 ```powershell
 winget install Microsoft.DotNet.SDK.10
-winget install JRSoftware.InnoSetup   # opcional, solo para el instalador
+winget install JRSoftware.InnoSetup   # optional, only for the installer
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Primero corre las pruebas automáticas (`dotnet test` las corre solas). Los archivos y sus huellas SHA-256 quedan en `dist\`. Los cambios de cada versión están en [CHANGELOG.md](CHANGELOG.md).
+The build runs the automated tests first (`dotnet test` runs them on their own). The files and their SHA-256 checksums end up in `dist\`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md) (in Spanish).
 
 ---
 
 <div align="center">
 
-Hecho por **Tadeuskk** · Licencia [MIT](LICENSE)
+Made by **Tadeuskk** · [MIT](LICENSE) license
 
-Si te sirve, dejale una ⭐ al repo: me ayuda un montón.
+If you find it useful, a ⭐ on the repo helps a lot.
 
 </div>
