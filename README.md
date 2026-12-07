@@ -31,7 +31,7 @@ Every time you sit down to study, code or play, you open the same apps and drag 
 
 Workspace is a 0.2 MB download and uses about **39 MB of memory** with the window open and **about 2 MB** in the tray.
 
-It never connects to the internet. Your workspaces are saved on your PC in `%APPDATA%\Workspace\workspaces.json`, and you can export them from Settings to move them to another computer.
+It never connects to the internet. Your workspaces are saved on your PC in `%APPDATA%\Workspace\workspaces.json`, and you can export them from Settings to move them to another computer. See the [privacy policy](PRIVACY.md).
 
 > **Importing someone else's workspaces?** A workspace can open any program. Workspace shows you everything it will open before importing, but only import files from people you trust.
 

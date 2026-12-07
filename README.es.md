@@ -31,7 +31,7 @@ Cada vez que te sentás a estudiar, programar o jugar, abrís las mismas apps y 
 
 Workspace pesa 0,2 MB y usa unos **39 MB de memoria** con la ventana abierta y **unos 2 MB** en la bandeja.
 
-No se conecta a internet. Tus espacios se guardan en tu PC, en `%APPDATA%\Workspace\workspaces.json`, y desde Configuración podés exportarlos para pasarlos a otra computadora.
+No se conecta a internet. Tus espacios se guardan en tu PC, en `%APPDATA%\Workspace\workspaces.json`, y desde Configuración podés exportarlos para pasarlos a otra computadora. Mirá la [política de privacidad](PRIVACY.md#español).
 
 > **¿Vas a importar espacios de otra persona?** Un espacio puede abrir cualquier programa. Workspace te muestra todo lo que va a abrir antes de importarlo, pero importá solo archivos de gente en la que confíes.
 
