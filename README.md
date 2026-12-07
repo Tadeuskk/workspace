@@ -12,57 +12,53 @@
 
 ---
 
-Every time you sit down to study, code or play, do you go through the same ritual? Open the editor, find the PDF, snap the browser to one side, close Chrome because it's eating your RAM…
-
-**Workspace does it for you.** Set up your workspaces once, then open them with one click or a shortcut like `Ctrl+Alt+1`. Everything opens at the same time and every window lands exactly where you want it.
+Every time you sit down to study, code or play, you open the same apps and drag the same windows into place. **Workspace does it for you.** Set up a workspace once, then open it with one click or a shortcut like `Ctrl+Alt+1`: everything opens at once and every window lands where you want it.
 
 ## What it does
 
 - 🚀 **Opens everything at once**: programs, folders, websites and links like `steam://` or `spotify:`.
-- 🪟 **Arranges every window**: full screen, halves or quarters, on the monitor you choose, without covering the taskbar.
-- ⌨️ **Global shortcuts**: they work even when the window is closed. Workspace waits quietly in the tray.
-- 📄 **Picks up where you left off**: VS Code comes back with your folder and open files, the browser can bring back last time's tabs, and other apps open with the last file you used (for example, the last PDF).
-- 🧹 **Frees up memory**: optionally closes the apps that get in the way first (great for gaming).
-- 🌗 **Feels like part of Windows**: light and dark mode, your accent color, and English or Spanish. By default it follows your Windows settings.
+- 🪟 **Arranges every window**: full screen, halves or quarters, on the monitor you choose.
+- ⌨️ **Global shortcuts** that work even with the window closed, while Workspace waits in the tray.
+- 📄 **Picks up where you left off**: VS Code reopens your folder, the browser can bring back your tabs, and other apps open your last file.
+- 🧹 **Frees up memory** by closing the apps you don't need first (great for gaming).
+- 🌗 **Feels like Windows**: light and dark mode, your accent color, English or Spanish.
 
 <div align="center">
 <img src="docs/editor-light.png" alt="Workspace editor" width="760">
 </div>
 
-## Truly lightweight
+## Light and private
 
-Workspace is **0.2 MB**, opens in about a third of a second and uses about **70 MB of memory** (private bytes, measured on Windows 11). While it sits in the tray, Windows moves what it doesn't use out of RAM, so Task Manager shows very little. You don't need to install anything else: it runs on what Windows 10 and 11 already include.
+Workspace is a 0.2 MB download and uses about **39 MB of memory** with the window open and **about 2 MB** in the tray.
 
-It doesn't connect to the internet or collect any data either. Your workspaces stay on your PC, in `%APPDATA%\Workspace\workspaces.json` (with a backup of the previous version in `workspaces.json.bak`), and you can export them from Settings to move them to another computer. If something goes wrong, the details are written to `workspace.log` in the same folder; it is never sent anywhere.
+It never connects to the internet. Your workspaces are saved on your PC in `%APPDATA%\Workspace\workspaces.json`, and you can export them from Settings to move them to another computer.
 
-> **Importing workspaces from someone else?** A workspace can open any program. Workspace shows you everything it will open and close before importing, so only import files from people you trust.
+> **Importing someone else's workspaces?** A workspace can open any program. Workspace shows you everything it will open before importing, but only import files from people you trust.
 
 ## Download
 
-[**Releases**](https://github.com/Tadeuskk/workspace/releases/latest) has two options:
+Get it from [**Releases**](https://github.com/Tadeuskk/workspace/releases/latest):
 
 | | |
 |---|---|
-| **`Workspace-Setup-x.y.exe`** | Installer. Lets you pick the language, adds a Start menu shortcut and can be uninstalled from *Settings → Apps*. |
-| **`Workspace-x.y.exe`** | Portable. A single file: double-click and you're done. |
+| **`Workspace-Setup-x.y.exe`** | Installer, with a Start menu shortcut and uninstaller. |
+| **`Workspace-x.y.exe`** | Portable: a single file, just double-click it. |
 
-> The app isn't digitally signed, so Windows may show a SmartScreen warning. Click **More info → Run anyway**. To check that your download wasn't modified, compare it with `SHA256SUMS.txt` from the same release: `Get-FileHash .\Workspace-Setup-x.y.exe`.
->
-> You don't need to run Workspace as administrator. If you do, it asks before activating a workspace, because everything it opens would also run as administrator.
+> The app isn't digitally signed, so Windows may show a SmartScreen warning: click **More info → Run anyway**. You can check the download against `SHA256SUMS.txt` with `Get-FileHash`.
 
-## In 30 seconds
+## Getting started
 
-1. Open Workspace and click **New workspace**.
-2. Add what you want to open and choose where each window goes (the preview shows you how it will look).
-3. Set a shortcut, click **Create**… and try it.
+1. Click **New workspace**.
+2. Add what you want to open and pick where each window goes. The preview shows how it will look.
+3. Set a shortcut, click **Create** and try it.
 
 <div align="center">
 <img src="docs/main-light.png" alt="Workspace in light mode" width="560">
 </div>
 
-## For the curious
+## Building from source
 
-It's written in C# with WPF on .NET Framework 4.8, and it moves windows by talking directly to the Windows API. To build it yourself:
+Written in C# with WPF on .NET Framework 4.8.
 
 ```powershell
 winget install Microsoft.DotNet.SDK.10
@@ -70,7 +66,7 @@ winget install JRSoftware.InnoSetup   # optional, only for the installer
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-The build runs the automated tests first (`dotnet test` runs them on their own). The files and their SHA-256 checksums end up in `dist\`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md) (in Spanish).
+The script runs the tests first and puts the files in `dist\`. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version (in Spanish).
 
 ---
 
@@ -78,6 +74,6 @@ The build runs the automated tests first (`dotnet test` runs them on their own).
 
 Made by **Tadeuskk** · [MIT](LICENSE) license
 
-If you find it useful, a ⭐ on the repo helps a lot.
+If you find it useful, a ⭐ helps a lot.
 
 </div>
